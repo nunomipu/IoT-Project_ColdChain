@@ -1,0 +1,22 @@
+# Secrets & Local Credentials (Chapter 6.3 Security Rule)
+YoloUNO_PlatformIO/include/secrets.h
+**/secrets.h
+gateway/config.yaml
+.env
+.env.*
+
+# Python Virtual Environments & Cache
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# PlatformIO Build Artifacts
+.pio/
+YoloUNO_PlatformIO/.pio/
+
+# Local SQLite Databases
+*.db
+*.sqlite
+*.sqlite3
