@@ -1,0 +1,40 @@
+# sample local iot gateway config
+# copy to gateway/config.yaml and set local credentials, or export
+# COREIOT_ACCESS_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, TELEGRAM_CHAT_IDS
+serial:
+  port: "COM3"
+  baudrate: 115200
+  timeout_sec: 1.0
+
+coreiot:
+  broker: "app.coreiot.io"
+  port: 1883
+  access_token: "YOUR_COREIOT_ACCESS_TOKEN"
+  device_name: "COLD_ROOM_01"
+  publish_mode: "gateway"   # "gateway", "device", or "both"
+  normal_publish_interval_sec: 30.0
+  anomaly_publish_interval_sec: 2.0
+
+telegram:
+  enabled: true
+  bot_token: "YOUR_TELEGRAM_BOT_TOKEN"
+  # user or group chat ids (group id starts with -)
+  chat_ids:
+    - "YOUR_TELEGRAM_CHAT_ID"
+    # - "TEAMMATE_CHAT_ID"
+    # - "-100XXXXXXXXXX"
+  cooldown_sec: 15.0
+  # set true if coreiot rulechain also sends telegram
+  suppress_when_cloud_connected: false
+
+ai_engine:
+  window_size: 15
+  sample_interval_sec: 2.0
+  critical_temp_threshold_c: 8.0
+  door_open_cm_threshold: 10.0
+  slope_warning_deg_min: 0.35
+  enable_safety_guardrail: true
+
+web_dashboard:
+  host: "127.0.0.1"
+  port: 8000
