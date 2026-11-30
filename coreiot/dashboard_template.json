@@ -1,0 +1,560 @@
+{
+  "title": "Cold-Chain Monitoring Dashboard",
+  "image": null,
+  "mobileHide": false,
+  "mobileOrder": null,
+  "configuration": {
+    "description": "CoreIOT remote monitoring, value cards, time-series drift chart, alarms table, and RPC controls for COLD_ROOM_01",
+    "widgets": {
+      "temp_gauge_01": {
+        "isSystemType": true,
+        "bundleAlias": "analogue_gauges",
+        "typeAlias": "radial_gauge_canvas_gauges",
+        "typeFullFqn": "system.analogue_gauges.radial_gauge_canvas_gauges",
+        "type": "latest",
+        "title": "Cold Chamber Temperature (°C)",
+        "sizeX": 4,
+        "sizeY": 4,
+        "row": 0,
+        "col": 0,
+        "config": {
+          "datasources": [
+            {
+              "type": "entity",
+              "name": "COLD_ROOM_01",
+              "entityAliasId": "alias_cold_room_01",
+              "dataKeys": [
+                {
+                  "name": "temperature",
+                  "type": "timeseries",
+                  "label": "Temp (°C)",
+                  "color": "#38bdf8",
+                  "settings": {},
+                  "_hash": 0.101
+                }
+              ]
+            }
+          ],
+          "useDashboardTimewindow": true,
+          "showTitle": true,
+          "units": "°C",
+          "decimals": 2,
+          "settings": {
+            "minValue": -5,
+            "maxValue": 15,
+            "highlights": [
+              { "from": -5, "to": 5, "color": "#22c55e" },
+              { "from": 5, "to": 8, "color": "#f59e0b" },
+              { "from": 8, "to": 15, "color": "#ef4444" }
+            ]
+          }
+        }
+      },
+      "thermal_drift_chart_02": {
+        "isSystemType": true,
+        "bundleAlias": "charts",
+        "typeAlias": "basic_timeseries",
+        "type": "timeseries",
+        "title": "Temperature, Dew Point & Thermal Slope (dT/dt)",
+        "sizeX": 8,
+        "sizeY": 4,
+        "row": 0,
+        "col": 4,
+        "config": {
+          "title": "Temperature, Dew Point & Thermal Slope (dT/dt)",
+          "datasources": [
+            {
+              "type": "entity",
+              "name": "COLD_ROOM_01",
+              "entityAliasId": "alias_cold_room_01",
+              "dataKeys": [
+                { "name": "temperature", "type": "timeseries", "label": "Temperature (°C)", "color": "#0284c7", "units": "°C", "decimals": 2, "settings": {} },
+                { "name": "dew_point_c", "type": "timeseries", "label": "Dew Point (°C)", "color": "#a855f7", "units": "°C", "decimals": 2, "settings": {} },
+                { "name": "temp_slope_deg_min", "type": "timeseries", "label": "Thermal Slope (°C/min)", "color": "#f59e0b", "units": "°C/min", "decimals": 3, "settings": {} }
+              ]
+            }
+          ],
+          "useDashboardTimewindow": true,
+          "showTitle": true,
+          "showLegend": true,
+          "legendConfig": {
+            "position": "bottom",
+            "showMin": false,
+            "showMax": false,
+            "showAvg": true,
+            "showTotal": false,
+            "showLatest": true
+          },
+          "settings": {
+            "shadowSize": 4,
+            "fontColor": "#545454",
+            "fontSize": 10,
+            "xaxis": {
+              "showLabels": true
+            },
+            "yaxis": {
+              "showLabels": true
+            },
+            "grid": {
+              "verticalLines": true,
+              "horizontalLines": true
+            },
+            "legend": {
+              "show": true
+            }
+          }
+        }
+      },
+      "ai_diag_card_03": {
+        "isSystemType": true,
+        "bundleAlias": "cards",
+        "typeAlias": "value_card",
+        "typeFullFqn": "system.cards.value_card",
+        "type": "latest",
+        "title": "AI Root-Cause Diagnosis",
+        "sizeX": 6,
+        "sizeY": 2,
+        "row": 4,
+        "col": 0,
+        "config": {
+          "datasources": [
+            {
+              "type": "entity",
+              "name": "COLD_ROOM_01",
+              "entityAliasId": "alias_cold_room_01",
+              "dataKeys": [
+                { "name": "ai_diagnosis", "type": "timeseries", "label": "AI Diagnosis", "color": "#6366f1", "settings": {} }
+              ]
+            }
+          ],
+          "useDashboardTimewindow": true,
+          "showTitle": false,
+          "settings": {
+            "layout": "vertical",
+            "showLabel": true,
+            "labelText": "AI Diagnosis",
+            "showIcon": true,
+            "icon": "memory",
+            "iconSize": "28px",
+            "iconColor": "#6366f1",
+            "autoScale": true,
+            "showDate": true,
+            "dateFormats": {
+              "showLastUpdateAgo": true
+            }
+          }
+        }
+      },
+      "ettt_card_04": {
+        "isSystemType": true,
+        "bundleAlias": "cards",
+        "typeAlias": "value_card",
+        "typeFullFqn": "system.cards.value_card",
+        "type": "latest",
+        "title": "Estimated Time to 8°C (ETTT)",
+        "sizeX": 3,
+        "sizeY": 2,
+        "row": 4,
+        "col": 6,
+        "config": {
+          "datasources": [
+            {
+              "type": "entity",
+              "name": "COLD_ROOM_01",
+              "entityAliasId": "alias_cold_room_01",
+              "dataKeys": [
+                { "name": "ettt_min", "type": "timeseries", "label": "ETTT", "color": "#16a34a", "units": " min", "decimals": 1, "settings": {} }
+              ]
+            }
+          ],
+          "useDashboardTimewindow": true,
+          "showTitle": false,
+          "units": " min",
+          "decimals": 1,
+          "settings": {
+            "layout": "vertical",
+            "showLabel": true,
+            "labelText": "ETTT to 8°C",
+            "showIcon": true,
+            "icon": "timer",
+            "iconSize": "28px",
+            "iconColor": "#16a34a",
+            "autoScale": true,
+            "showDate": true,
+            "dateFormats": {
+              "showLastUpdateAgo": true
+            }
+          }
+        }
+      },
+      "door_open_card_05": {
+        "isSystemType": true,
+        "bundleAlias": "cards",
+        "typeAlias": "value_card",
+        "typeFullFqn": "system.cards.value_card",
+        "type": "latest",
+        "title": "Door Open Duration",
+        "sizeX": 3,
+        "sizeY": 2,
+        "row": 4,
+        "col": 9,
+        "config": {
+          "datasources": [
+            {
+              "type": "entity",
+              "name": "COLD_ROOM_01",
+              "entityAliasId": "alias_cold_room_01",
+              "dataKeys": [
+                { "name": "door_open_sec", "type": "timeseries", "label": "Door Open Sec", "color": "#db2777", "units": " s", "decimals": 1, "settings": {} }
+              ]
+            }
+          ],
+          "useDashboardTimewindow": true,
+          "showTitle": false,
+          "units": " s",
+          "decimals": 1,
+          "settings": {
+            "layout": "vertical",
+            "showLabel": true,
+            "labelText": "Door Open Sec",
+            "showIcon": true,
+            "icon": "meeting_room",
+            "iconSize": "28px",
+            "iconColor": "#db2777",
+            "autoScale": true,
+            "showDate": true,
+            "dateFormats": {
+              "showLastUpdateAgo": true
+            }
+          }
+        }
+      },
+      "humidity_card_06": {
+        "isSystemType": true,
+        "bundleAlias": "cards",
+        "typeAlias": "value_card",
+        "typeFullFqn": "system.cards.value_card",
+        "type": "latest",
+        "title": "Chamber Humidity",
+        "sizeX": 2,
+        "sizeY": 2,
+        "row": 6,
+        "col": 0,
+        "config": {
+          "datasources": [
+            {
+              "type": "entity",
+              "name": "COLD_ROOM_01",
+              "entityAliasId": "alias_cold_room_01",
+              "dataKeys": [
+                { "name": "humidity", "type": "timeseries", "label": "Humidity", "color": "#0284c7", "units": " %", "decimals": 1, "settings": {} }
+              ]
+            }
+          ],
+          "useDashboardTimewindow": true,
+          "showTitle": false,
+          "units": " %",
+          "decimals": 1,
+          "settings": {
+            "layout": "vertical",
+            "showLabel": true,
+            "labelText": "Humidity",
+            "showIcon": true,
+            "icon": "opacity",
+            "iconSize": "28px",
+            "iconColor": "#0284c7",
+            "autoScale": true,
+            "showDate": true,
+            "dateFormats": {
+              "showLastUpdateAgo": true
+            }
+          }
+        }
+      },
+      "vib_card_07": {
+        "isSystemType": true,
+        "bundleAlias": "cards",
+        "typeAlias": "value_card",
+        "typeFullFqn": "system.cards.value_card",
+        "type": "latest",
+        "title": "Compressor Vibration",
+        "sizeX": 2,
+        "sizeY": 2,
+        "row": 6,
+        "col": 2,
+        "config": {
+          "datasources": [
+            {
+              "type": "entity",
+              "name": "COLD_ROOM_01",
+              "entityAliasId": "alias_cold_room_01",
+              "dataKeys": [
+                { "name": "compressor_vib_rms", "type": "timeseries", "label": "Vibration RMS", "color": "#f59e0b", "units": " g", "decimals": 3, "settings": {} }
+              ]
+            }
+          ],
+          "useDashboardTimewindow": true,
+          "showTitle": false,
+          "units": " g",
+          "decimals": 3,
+          "settings": {
+            "layout": "vertical",
+            "showLabel": true,
+            "labelText": "Compressor Vib",
+            "showIcon": true,
+            "icon": "vibration",
+            "iconSize": "28px",
+            "iconColor": "#f59e0b",
+            "autoScale": true,
+            "showDate": true,
+            "dateFormats": {
+              "showLastUpdateAgo": true
+            }
+          }
+        }
+      },
+      "dew_point_card_08": {
+        "isSystemType": true,
+        "bundleAlias": "cards",
+        "typeAlias": "value_card",
+        "typeFullFqn": "system.cards.value_card",
+        "type": "latest",
+        "title": "Dew Point",
+        "sizeX": 2,
+        "sizeY": 2,
+        "row": 6,
+        "col": 4,
+        "config": {
+          "datasources": [
+            {
+              "type": "entity",
+              "name": "COLD_ROOM_01",
+              "entityAliasId": "alias_cold_room_01",
+              "dataKeys": [
+                { "name": "dew_point_c", "type": "timeseries", "label": "Dew Point", "color": "#7c3aed", "units": " °C", "decimals": 1, "settings": {} }
+              ]
+            }
+          ],
+          "useDashboardTimewindow": true,
+          "showTitle": false,
+          "units": " °C",
+          "decimals": 1,
+          "settings": {
+            "layout": "vertical",
+            "showLabel": true,
+            "labelText": "Dew Point",
+            "showIcon": true,
+            "icon": "ac_unit",
+            "iconSize": "28px",
+            "iconColor": "#7c3aed",
+            "autoScale": true,
+            "showDate": true,
+            "dateFormats": {
+              "showLastUpdateAgo": true
+            }
+          }
+        }
+      },
+      "rpc_fan_switch_09": {
+        "isSystemType": true,
+        "bundleAlias": "control_widgets",
+        "typeAlias": "switch_control",
+        "typeFullFqn": "system.control_widgets.switch_control",
+        "type": "rpc",
+        "title": "Fan Relay (Cooling)",
+        "sizeX": 3,
+        "sizeY": 2,
+        "row": 6,
+        "col": 6,
+        "config": {
+          "title": "Fan Relay (Cooling)",
+          "targetDevice": {
+            "type": "entity",
+            "entityAliasId": "alias_cold_room_01"
+          },
+          "useDashboardTimewindow": false,
+          "showTitle": true,
+          "settings": {
+            "showLabel": true,
+            "label": "Fan Relay (ON / OFF)",
+            "showOnOffLabels": true,
+            "initialState": {
+              "action": "EXECUTE_RPC",
+              "defaultValue": false,
+              "executeRpc": {
+                "method": "getStateFAN",
+                "requestTimeout": 5000,
+                "requestPersistent": false
+              }
+            },
+            "onUpdateState": {
+              "action": "EXECUTE_RPC",
+              "executeRpc": {
+                "method": "setFanRelay",
+                "requestTimeout": 5000,
+                "requestPersistent": false
+              }
+            },
+            "offUpdateState": {
+              "action": "EXECUTE_RPC",
+              "executeRpc": {
+                "method": "setFanRelay",
+                "requestTimeout": 5000,
+                "requestPersistent": false
+              }
+            }
+          }
+        }
+      },
+      "rpc_door_servo_10": {
+        "isSystemType": true,
+        "bundleAlias": "control_widgets",
+        "typeAlias": "switch_control",
+        "typeFullFqn": "system.control_widgets.switch_control",
+        "type": "rpc",
+        "title": "Door Servo (0° / 90°)",
+        "sizeX": 3,
+        "sizeY": 2,
+        "row": 6,
+        "col": 9,
+        "config": {
+          "title": "Door Servo (0° / 90°)",
+          "targetDevice": {
+            "type": "entity",
+            "entityAliasId": "alias_cold_room_01"
+          },
+          "useDashboardTimewindow": false,
+          "showTitle": true,
+          "settings": {
+            "showLabel": true,
+            "label": "Door Servo (Close / Open)",
+            "showOnOffLabels": true,
+            "initialState": {
+              "action": "EXECUTE_RPC",
+              "defaultValue": false,
+              "executeRpc": {
+                "method": "getStateDOOR",
+                "requestTimeout": 5000,
+                "requestPersistent": false
+              }
+            },
+            "onUpdateState": {
+              "action": "EXECUTE_RPC",
+              "executeRpc": {
+                "method": "setDoorServo",
+                "requestTimeout": 5000,
+                "requestPersistent": false
+              }
+            },
+            "offUpdateState": {
+              "action": "EXECUTE_RPC",
+              "executeRpc": {
+                "method": "setDoorServo",
+                "requestTimeout": 5000,
+                "requestPersistent": false
+              }
+            }
+          }
+        }
+      },
+      "alarms_table_11": {
+        "isSystemType": true,
+        "bundleAlias": "alarm_widgets",
+        "typeAlias": "alarms_table",
+        "typeFullFqn": "system.alarm_widgets.alarms_table",
+        "type": "alarm",
+        "title": "Cold-Chain & Sensor Alarms",
+        "sizeX": 12,
+        "sizeY": 4,
+        "row": 8,
+        "col": 0,
+        "config": {
+          "datasources": [
+            {
+              "type": "entity",
+              "name": "COLD_ROOM_01",
+              "entityAliasId": "alias_cold_room_01",
+              "dataKeys": [
+                { "name": "createdTime", "type": "alarm", "label": "Created time", "color": "#545454", "settings": {} },
+                { "name": "originator", "type": "alarm", "label": "Originator", "color": "#545454", "settings": {} },
+                { "name": "type", "type": "alarm", "label": "Alarm Type", "color": "#545454", "settings": {} },
+                { "name": "severity", "type": "alarm", "label": "Severity", "color": "#545454", "settings": {} },
+                { "name": "status", "type": "alarm", "label": "Status", "color": "#545454", "settings": {} }
+              ]
+            }
+          ],
+          "alarmSource": {
+            "type": "entity",
+            "name": "COLD_ROOM_01",
+            "entityAliasId": "alias_cold_room_01",
+            "dataKeys": [
+              { "name": "createdTime", "type": "alarm", "label": "Created time", "color": "#545454", "settings": {} },
+              { "name": "originator", "type": "alarm", "label": "Originator", "color": "#545454", "settings": {} },
+              { "name": "type", "type": "alarm", "label": "Alarm Type", "color": "#545454", "settings": {} },
+              { "name": "severity", "type": "alarm", "label": "Severity", "color": "#545454", "settings": {} },
+              { "name": "status", "type": "alarm", "label": "Status", "color": "#545454", "settings": {} }
+            ]
+          },
+          "useDashboardTimewindow": true,
+          "showTitle": true,
+          "settings": {
+            "enableSelection": true,
+            "enableSearch": true,
+            "allowAcknowledgment": true,
+            "allowClear": true,
+            "alarmFilterConfig": {
+              "statusList": ["ACTIVE_UNACK", "ACTIVE_ACK", "CLEARED_UNACK", "CLEARED_ACK"]
+            }
+          }
+        }
+      }
+    },
+    "states": {
+      "default": {
+        "name": "Cold-Chain AI Monitor",
+        "root": true,
+        "layouts": {
+          "main": {
+            "widgets": {
+              "temp_gauge_01": { "sizeX": 4, "sizeY": 4, "row": 0, "col": 0 },
+              "thermal_drift_chart_02": { "sizeX": 8, "sizeY": 4, "row": 0, "col": 4 },
+              "ai_diag_card_03": { "sizeX": 6, "sizeY": 2, "row": 4, "col": 0 },
+              "ettt_card_04": { "sizeX": 3, "sizeY": 2, "row": 4, "col": 6 },
+              "door_open_card_05": { "sizeX": 3, "sizeY": 2, "row": 4, "col": 9 },
+              "humidity_card_06": { "sizeX": 2, "sizeY": 2, "row": 6, "col": 0 },
+              "vib_card_07": { "sizeX": 2, "sizeY": 2, "row": 6, "col": 2 },
+              "dew_point_card_08": { "sizeX": 2, "sizeY": 2, "row": 6, "col": 4 },
+              "rpc_fan_switch_09": { "sizeX": 3, "sizeY": 2, "row": 6, "col": 6 },
+              "rpc_door_servo_10": { "sizeX": 3, "sizeY": 2, "row": 6, "col": 9 },
+              "alarms_table_11": { "sizeX": 12, "sizeY": 4, "row": 8, "col": 0 }
+            },
+            "gridSettings": {
+              "backgroundColor": "#eeeeee",
+              "columns": 12,
+              "margin": 10
+            }
+          }
+        }
+      }
+    },
+    "entityAliases": {
+      "alias_cold_room_01": {
+        "id": "alias_cold_room_01",
+        "alias": "ColdRoomDevice",
+        "filter": {
+          "type": "entityName",
+          "resolveMultiple": false,
+          "entityType": "DEVICE",
+          "entityNameFilter": "COLD_ROOM_01"
+        }
+      }
+    },
+    "filters": {},
+    "timewindow": {
+      "realtime": {
+        "interval": 2000,
+        "timewindowMs": 300000
+      }
+    }
+  }
+}
