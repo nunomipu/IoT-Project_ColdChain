@@ -1,0 +1,367 @@
+{
+  "ruleChain": {
+    "additionalInfo": {
+      "description": "Cold-chain monitoring and automation rule chain aligned with Course Device Profile flow"
+    },
+    "name": "coldchain_ai_rulechain",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": true,
+    "configuration": null
+  },
+  "metadata": {
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "additionalInfo": {
+          "description": "Evaluate device profile alarm rules and pass messages to type switch",
+          "layoutX": 180,
+          "layoutY": 240
+        },
+        "type": "org.thingsboard.rule.engine.profile.TbDeviceProfileNode",
+        "name": "Device Profile Node",
+        "debugMode": false,
+        "configuration": {
+          "persistAlarmRulesState": false,
+          "fetchAlarmRulesStateOnStart": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Route telemetry, attributes, device activity, and dashboard RPC requests",
+          "layoutX": 430,
+          "layoutY": 240
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbMsgTypeSwitchNode",
+        "name": "Message Type Switch",
+        "debugMode": false,
+        "configuration": {
+          "version": 0
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Save incoming telemetry from cold-chain edge gateway",
+          "layoutX": 700,
+          "layoutY": 160
+        },
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode",
+        "name": "Save Cold-Room Telemetry",
+        "debugMode": true,
+        "configuration": {
+          "defaultTTL": 0
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Save client-scope attributes published via v1/gateway/attributes",
+          "layoutX": 700,
+          "layoutY": 320
+        },
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Save Client Attributes",
+        "debugMode": false,
+        "configuration": {
+          "scope": "CLIENT_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Forward server/dashboard RPC commands (setFanRelay, setDoorServo, getState*) to gateway",
+          "layoutX": 700,
+          "layoutY": 420
+        },
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "RPC Call Request",
+        "debugMode": true,
+        "configuration": {
+          "timeoutInSeconds": 60
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Raise inactivity alarm if gateway stops reporting",
+          "layoutX": 700,
+          "layoutY": 520
+        },
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create Inactivity Alarm",
+        "debugMode": false,
+        "configuration": {
+          "alarmType": "Activity Timeout",
+          "alarmDetailsBuildJs": "return {};",
+          "severity": "MAJOR",
+          "propagate": false,
+          "useMessageAlarmData": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Clear inactivity alarm when gateway reconnects",
+          "layoutX": 700,
+          "layoutY": 610
+        },
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear Inactivity Alarm",
+        "debugMode": false,
+        "configuration": {
+          "alarmType": "Activity Timeout",
+          "alarmDetailsBuildJs": "return {};"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Log unhandled message types",
+          "layoutX": 700,
+          "layoutY": 700
+        },
+        "type": "org.thingsboard.rule.engine.action.TbLogNode",
+        "name": "Log Other",
+        "debugMode": false,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Check gateway AI anomaly code (>= 2) or critical temp (> 8.0C)",
+          "layoutX": 980,
+          "layoutY": 160
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Check AI Anomaly Code",
+        "debugMode": true,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "return (typeof msg.ai_status_code !== 'undefined' && msg.ai_status_code >= 2) || (typeof msg.temperature !== 'undefined' && msg.temperature > 8.0);"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Create critical cold-chain alarm on state transition",
+          "layoutX": 1260,
+          "layoutY": 90
+        },
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create Cold-Chain Alarm",
+        "debugMode": true,
+        "configuration": {
+          "alarmType": "COLD_CHAIN_ANOMALY_ALERT",
+          "alarmDetailsBuildJs": "var details = {}; details.ai_status_code = msg.ai_status_code; details.ai_diagnosis = msg.ai_diagnosis || 'THRESHOLD_EXCEEDED'; details.temperature = msg.temperature; details.slope = msg.temp_slope_deg_min; details.ettt_min = msg.ettt_min; return details;",
+          "severity": "CRITICAL",
+          "propagate": true,
+          "useMessageAlarmData": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Block SENSOR_FAULT (-1) from clearing active cold-chain alarms",
+          "layoutX": 1260,
+          "layoutY": 270
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Filter Valid Non-Fault State Before Clear",
+        "debugMode": true,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "return typeof msg.ai_status_code === 'undefined' || msg.ai_status_code >= 0;"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Clear critical alarm when chamber returns to normal",
+          "layoutX": 1540,
+          "layoutY": 240
+        },
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear Cold-Chain Alarm When Resolved",
+        "debugMode": true,
+        "configuration": {
+          "alarmType": "COLD_CHAIN_ANOMALY_ALERT",
+          "alarmDetailsBuildJs": "var details = {}; details.resolved_at_temp = msg.temperature; return details;"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Raise sensor fault alarm when ai_status_code == -1",
+          "layoutX": 1540,
+          "layoutY": 380
+        },
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create Sensor Fault Alarm",
+        "debugMode": true,
+        "configuration": {
+          "alarmType": "COLD_CHAIN_SENSOR_FAULT",
+          "alarmDetailsBuildJs": "var details = {}; details.ai_status_code = msg.ai_status_code; details.sensor_fault_reason = msg.sensor_fault_reason || 'DISCONNECTED'; return details;",
+          "severity": "MAJOR",
+          "propagate": true,
+          "useMessageAlarmData": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Clear sensor fault alarm once valid readings resume",
+          "layoutX": 1820,
+          "layoutY": 310
+        },
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear Sensor Fault Alarm When Recovered",
+        "debugMode": true,
+        "configuration": {
+          "alarmType": "COLD_CHAIN_SENSOR_FAULT",
+          "alarmDetailsBuildJs": "var details = {}; details.ai_status_code = msg.ai_status_code; return details;"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Build mitigation RPC command on newly created alarm",
+          "layoutX": 1540,
+          "layoutY": 130
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Build Mitigation RPC",
+        "debugMode": true,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var details = msg.details || msg;\nvar rpcMsg = {\n  method: (details.ai_status_code === 2) ? 'setDoorServo' : 'setFanRelay',\n  params: (details.ai_status_code === 2) ? 0 : 1,\n  additionalInfo: null\n};\nmetadata.oneway = false;\nmetadata.persistent = false;\nmetadata.expirationTime = Date.now() + 5000;\nreturn { msg: rpcMsg, metadata: metadata, msgType: 'RPC_CALL_FROM_SERVER_TO_DEVICE' };"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Dispatch mitigation RPC to device via gateway",
+          "layoutX": 1820,
+          "layoutY": 130
+        },
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "Send Emergency Actuation RPC",
+        "debugMode": true,
+        "configuration": {
+          "timeoutInSeconds": 30
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Format created alarm as Telegram Bot JSON payload",
+          "layoutX": 1540,
+          "layoutY": 30
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Format Telegram JSON Payload",
+        "debugMode": true,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var details = msg.details || msg;\nvar payload = {\n  chat_id: '<TELEGRAM_CHAT_ID>',\n  text: '🚨 [CoreIOT Cloud RuleChain Alert] ' + (details.ai_diagnosis || 'ANOMALY') + ' | Temp: ' + (details.temperature || 0) + '°C | Slope: ' + (details.slope || details.temp_slope_deg_min || 0) + '°C/min'\n};\nreturn { msg: payload, metadata: metadata, msgType: msgType };"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "Send Telegram notification via Bot API on created alarm",
+          "layoutX": 1820,
+          "layoutY": 30
+        },
+        "type": "org.thingsboard.rule.engine.rest.TbRestApiCallNode",
+        "name": "Send Telegram Alert",
+        "debugMode": true,
+        "configuration": {
+          "restEndpointUrlPattern": "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/sendMessage",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": true,
+          "headers": {
+            "Content-Type": "application/json"
+          }
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 3,
+        "type": "Post attributes"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 4,
+        "type": "RPC Request to Device"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 5,
+        "type": "Inactivity Event"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 6,
+        "type": "Activity Event"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 7,
+        "type": "Other"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 8,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 8,
+        "toIndex": 9,
+        "type": "True"
+      },
+      {
+        "fromIndex": 8,
+        "toIndex": 10,
+        "type": "False"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 11,
+        "type": "True"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 13,
+        "type": "True"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 12,
+        "type": "False"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 14,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 14,
+        "toIndex": 15,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 16,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 16,
+        "toIndex": 17,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}
