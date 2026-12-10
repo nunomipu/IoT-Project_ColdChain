@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cold-Chain TinyML Trainer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.45rem; color: var(--accent); }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin-top: 0;
+      font-size: 1.05rem;
+      color: #e2e8f0;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 9px 15px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-right: 8px;
+      margin-bottom: 6px;
+    }
+    button.secondary { background: #475569; color: #fff; }
+    button.success { background: var(--green); color: #052e16; }
+    select, input {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      border-radius: 6px;
+      margin-right: 8px;
+    }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .kpi {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+    }
+    .kpi .val { font-size: 1.35rem; font-weight: 700; color: var(--accent); }
+    .kpi .lbl { font-size: 0.78rem; color: var(--muted); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      margin-top: 10px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 6px 8px;
+      text-align: center;
+    }
+    th { background: #0f172a; color: var(--muted); }
+    pre {
+      background: #090d16;
+      color: #a5f3fc;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      max-height: 360px;
+      overflow: auto;
+      font-size: 0.8rem;
+    }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: #1e3a8a;
+      color: #93c5fd;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Cold-Chain TinyML Trainer</h1>
+      <div class="sub">Web-Serial Collector, Decision Tree Trainer &amp; C++ Header Export</div>
+    </div>
+    <span class="badge" id="serialStatus">Web Serial: Disconnected</span>
+  </header>
+
+  <div class="grid">
+    <!-- dataset capture and preview -->
+    <div class="card">
+      <h2>1. Data Collection (Web Serial API &amp; CSV Dataset)</h2>
+      <div>
+        <label>Target Label:</label>
+        <select id="captureLabel">
+          <option value="0">0: NORMAL_OPERATION</option>
+          <option value="1">1: VALID_CARGO_LOADING</option>
+          <option value="2">2: ALARM_DOOR_AJAR_LEAK</option>
+          <option value="3">3: ALARM_COMPRESSOR_DEGRADATION</option>
+        </select>
+        <button id="btnConnectSerial" onclick="connectWebSerial()">Connect YoloUNO USB (Web Serial)</button>
+        <button id="btnDisconnectSerial" class="secondary" onclick="disconnectWebSerial()" disabled>Stop / Disconnect</button>
+        <button class="secondary" onclick="regenerateDataset()">Load Sample Cold-Chain Dataset (1,200 rows)</button>
+      </div>
+      <div id="datasetSummary" style="margin-top:10px; font-size:0.86rem; color:var(--muted);">Loading dataset...</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Temp (°C)</th>
+            <th>RH (%)</th>
+            <th>Door (cm)</th>
+            <th>Light (lx)</th>
+            <th>PIR</th>
+            <th>Vib (g)</th>
+            <th>Class Label</th>
+          </tr>
+        </thead>
+        <tbody id="previewBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Model training -->
+    <div class="card">
+      <h2>2. Train TinyML Decision Tree &amp; Evaluate</h2>
+      <div>
+        <label>Max Tree Depth:</label>
+        <input type="number" id="maxDepth" value="5" min="2" max="10" style="width:70px;" />
+        <button class="secondary" onclick="trainModel(false)">Train &amp; Evaluate Only</button>
+        <button class="success" onclick="trainModel(true)">Train &amp; Export tinyml_model.h</button>
+      </div>
+      <div class="kpi-row">
+        <div class="kpi"><div class="val" id="kpiAcc">--%</div><div class="lbl" id="kpiAccLbl">Test Accuracy</div></div>
+        <div class="kpi"><div class="val" id="kpiF1">--%</div><div class="lbl">Macro F1-Score</div></div>
+        <div class="kpi"><div class="val" id="kpiInfer">-- us</div><div class="lbl">Single-Sample Host Time</div></div>
+        <div class="kpi"><div class="val" id="kpiLeaves">--</div><div class="lbl">Tree Leaves</div></div>
+      </div>
+      <h3 style="font-size:0.92rem; margin:10px 0 4px;">Confusion Matrix (Test Split)</h3>
+      <div id="cmContainer">Click "Train &amp; Export tinyml_model.h" to compute Confusion Matrix.</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:18px;">
+    <h2>3. Generated Standalone C/C++ Header (Saved to YoloUNO_PlatformIO/include/tinyml_model.h)</h2>
+    <pre id="cppOutput">// Generated C/C++ model header...</pre>
+  </div>
+
+  <script>
+    let port = null;
+    let serialReader = null;
+    let serialPipeDone = null;
+    let serialCapturing = false;
+
+    async function loadDataset() {
+      const res = await fetch('/api/dataset');
+      const data = await res.json();
+      const counts = Object.entries(data.class_counts || {})
+        .map(([k, v]) => `${k}: <b>${v}</b>`).join(' | ');
+      document.getElementById('datasetSummary').innerHTML =
+        `Total Samples: <b>${data.total_samples}</b> &nbsp;(${counts})`;
+      const tbody = document.getElementById('previewBody');
+      tbody.innerHTML = '';
+      (data.preview || []).slice(0, 10).forEach(r => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${r.temp_c}</td><td>${r.humidity_pct}</td><td>${r.door_dist_cm}</td>
+                        <td>${r.light_lux}</td><td>${r.pir_motion}</td><td>${r.vib_rms}</td>
+                        <td>${r.class_label}</td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function regenerateDataset() {
+      await fetch('/api/dataset/regenerate', { method: 'POST' });
+      await loadDataset();
+    }
+
+    async function trainModel(exportHeader = false) {
+      const depth = parseInt(document.getElementById('maxDepth').value || '5', 10);
+      if (exportHeader && !confirm('Overwrite YoloUNO_PlatformIO/include/tinyml_model.h with newly trained C++ model?')) {
+        return;
+      }
+      const res = await fetch('/api/train', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ max_depth: depth, export_header: Boolean(exportHeader) })
+      });
+      const out = await res.json();
+      const m = out.metrics;
+      document.getElementById('kpiAcc').textContent = m.accuracy_pct + '%';
+      document.getElementById('kpiAccLbl').textContent = `Test (${m.n_correct}/${m.n_test}, ep split)`;
+      document.getElementById('kpiF1').textContent = m.f1_pct + '%';
+      document.getElementById('kpiInfer').textContent = m.infer_us + ' us';
+      document.getElementById('kpiLeaves').textContent = m.leaves;
+      document.getElementById('cppOutput').textContent = m.cpp_header;
+
+      const labels = ['0:NORMAL', '1:LOADING', '2:DOOR_AJAR', '3:COMP_FAULT'];
+      let html = '<table><thead><tr><th>Actual \\ Pred</th>' +
+                 labels.map(l => `<th>${l}</th>`).join('') + '</tr></thead><tbody>';
+      m.confusion_matrix.forEach((row, i) => {
+        html += `<tr><th>${labels[i]}</th>` +
+                row.map((v, j) => `<td style="background:${i===j?'#064e3b':'#1e293b'};font-weight:${i===j?'700':'400'}">${v}</td>`).join('') +
+                '</tr>';
+      });
+      html += '</tbody></table>';
+      document.getElementById('cmContainer').innerHTML = html;
+    }
+
+    async function disconnectWebSerial() {
+      serialCapturing = false;
+      try {
+        if (serialReader) {
+          await serialReader.cancel();
+          serialReader.releaseLock();
+          serialReader = null;
+        }
+        if (serialPipeDone) {
+          await serialPipeDone.catch(() => {});
+          serialPipeDone = null;
+        }
+        if (port) {
+          await port.close();
+          port = null;
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        document.getElementById('serialStatus').textContent = 'Web Serial: Disconnected';
+        document.getElementById('btnConnectSerial').disabled = false;
+        document.getElementById('btnDisconnectSerial').disabled = true;
+      }
+    }
+
+    async function connectWebSerial() {
+      if (!('serial' in navigator)) {
+        alert('Web Serial API requires Chrome or Edge browser.');
+        return;
+      }
+      if (serialCapturing) return;
+      try {
+        port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        serialCapturing = true;
+        document.getElementById('serialStatus').textContent = 'Web Serial: Connected (115200 bps)';
+        document.getElementById('btnConnectSerial').disabled = true;
+        document.getElementById('btnDisconnectSerial').disabled = false;
+        const decoder = new TextDecoderStream();
+        serialPipeDone = port.readable.pipeTo(decoder.writable);
+        serialReader = decoder.readable.getReader();
+        let buffer = '';
+        while (serialCapturing) {
+          const { value, done } = await serialReader.read();
+          if (done) break;
+          buffer += value;
+          let lines = buffer.split('\n');
+          buffer = lines.pop();
+          for (const line of lines) {
+            if (line.trim().startsWith('{')) {
+              try {
+                const pkt = JSON.parse(line.trim());
+                if (pkt.rpc_ack !== undefined || pkt.temp_c === undefined) continue;
+                if (pkt.dht20_ok === 0 || pkt.ultrasonic_ok === 0 || Number(pkt.door_dist_cm) < 0) continue;
+                const class_id = parseInt(document.getElementById('captureLabel').value, 10);
+                await fetch('/api/dataset/append', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    class_id,
+                    temp_c: pkt.temp_c,
+                    humidity_pct: pkt.humidity_pct,
+                    door_dist_cm: pkt.door_dist_cm,
+                    light_lux: pkt.light_lux,
+                    pir_motion: pkt.pir_motion,
+                    vib_rms: pkt.compressor_vib_rms ?? 0.15,
+                    condensation_leak: pkt.condensation_leak ?? 12.0,
+                    dht20_ok: pkt.dht20_ok ?? 1,
+                    ultrasonic_ok: pkt.ultrasonic_ok ?? 1
+                  })
+                });
+                loadDataset();
+              } catch (e) {}
+            }
+          }
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (serialCapturing) {
+          await disconnectWebSerial();
+        }
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      await loadDataset();
+      await trainModel(false);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+id,event_time,node_id,status_code,root_cause,peak_temp_c,temp_slope_deg_min,humidity_pct,door_open_sec,recommended_action
+2,2026-11-27 16:34:06,NODE_DOOR,3,ALARM_COMPRESSOR_DEGRADATION,4.29,0.0,85.75,0.0,Activate auxiliary cooling fan relay (ON) & schedule compressor inspection
+1,2026-11-27 16:34:05,NODE_DOOR,2,ALARM_DOOR_AJAR_LEAK,4.67,0.0,90.5,34.0,Auto-close Door Servo (0 deg) & set RGB NeoPixel RED alarm

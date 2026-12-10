@@ -1,0 +1,6 @@
+Metric,Mean,Min,Max,Target_Requirement,Status
+Gateway Software Pipeline Time (AI + SQLite) (ms),25.367,17.873,45.79,Mean < 50 ms (Max < 250 ms incl. SQLite fsync),PASS
+Gateway Single-Packet Random Forest Inference Time (ms),13.276,8.189,29.351,Mean < 25 ms (Max < 60 ms),PASS
+Synthetic Pipeline Raw RF Single-Frame Sanity Check (%),98.0,98.0,98.0,>= 90.0 % (Pipeline Sanity Check),PASS
+Simulation Debounced RF (N=3) Check (%),96.0,96.0,96.0,>= 94.0 % (Pipeline Sanity Check),PASS
+Synthetic Pipeline RF + Debounce + Guardrail Sanity Check (%),100.0,100.0,100.0,>= 95.0 % (Pipeline Sanity Check),PASS
