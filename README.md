@@ -120,12 +120,6 @@ python -m venv .venv
 .\.venv\Scripts\python gateway\main.py --port COM3 --measure-hardware 50
 ```
 
-### Detailed Guides in `docs/`
-- [Sim2Sim, Sim2Real, Wiring & Real Cold-Box Deployment Guide](docs/SIM2SIM_AND_SIM2REAL_GUIDE.md)
-- [8-Minute Demo Video Script & Rubric Timestamp Mapping (`T04–T15, N06`)](docs/DEMO_VIDEO_SCRIPT.md)
-- [CoreIOT OTA Firmware Update Test Guide (`T14`)](docs/OTA_TEST_GUIDE.md)
-- [Multi-User & Group Telegram Alert Setup (`T13`)](docs/TELEGRAM_MULTI_USER_GUIDE.md)
-
 ---
 
 ## 6. References

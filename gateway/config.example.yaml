@@ -9,8 +9,9 @@ serial:
 coreiot:
   broker: "app.coreiot.io"
   port: 1883
-  access_token: "YOUR_COREIOT_ACCESS_TOKEN"
+  access_token: "YOUR_COREIOT_GATEWAY_ACCESS_TOKEN"
   device_name: "COLD_ROOM_01"
+  device_access_token: "YOUR_COLD_ROOM_01_DEVICE_ACCESS_TOKEN"
   publish_mode: "gateway"   # "gateway", "device", or "both"
   normal_publish_interval_sec: 30.0
   anomaly_publish_interval_sec: 2.0
@@ -32,6 +33,8 @@ ai_engine:
   sample_interval_sec: 2.0
   critical_temp_threshold_c: 8.0
   door_open_cm_threshold: 10.0
+  door_ajar_sec: 15.0
+  door_max_loading_sec: 30.0
   slope_warning_deg_min: 0.35
   enable_safety_guardrail: true
 

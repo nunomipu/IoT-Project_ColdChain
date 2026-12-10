@@ -1,8 +1,8 @@
 #ifndef __TINYML_MODEL_H__
 #define __TINYML_MODEL_H__
 
-// TinyML decision tree (depth=4, leaves=10)
-// Accuracy: 98.00%, Macro F1: 97.71%
+// TinyML decision tree (depth=3, leaves=5)
+// Accuracy: 97.92%, Macro F1: 97.92%
 
 #include <Arduino.h>
 #include <stdint.h>
@@ -36,50 +36,25 @@ static inline int run_tinyml_inference(
 
     uint32_t t_start = micros();
     for (int iter = 0; iter < 100; ++iter) {
-        if (v_temp_c <= 3.7350f) {
+        if (v_door_dist_cm <= 8.9750f) {
             if (v_vib_rms <= 0.3205f) {
-                if (v_temp_c <= 3.4850f) {
+                if (v_temp_c <= 4.6350f) {
                     predicted_class = 0; // NORMAL_OPERATION
                 }
                 else {
-                    if (v_door_dist_cm <= 12.6650f) {
-                        predicted_class = 0; // NORMAL_OPERATION
-                    }
-                    else {
-                        predicted_class = 1; // VALID_CARGO_LOADING
-                    }
+                    predicted_class = 3; // ALARM_COMPRESSOR_DEGRADATION
                 }
             }
             else {
-                if (v_light_lux <= 174.8500f) {
-                    predicted_class = 3; // ALARM_COMPRESSOR_DEGRADATION
-                }
-                else {
-                    predicted_class = 0; // NORMAL_OPERATION
-                }
+                predicted_class = 3; // ALARM_COMPRESSOR_DEGRADATION
             }
         }
         else {
             if (v_pir_motion <= 0.5000f) {
-                if (v_door_dist_cm <= 8.8700f) {
-                    predicted_class = 3; // ALARM_COMPRESSOR_DEGRADATION
-                }
-                else {
-                    if (v_light_lux <= 274.4500f) {
-                        predicted_class = 2; // ALARM_DOOR_AJAR_LEAK
-                    }
-                    else {
-                        predicted_class = 0; // NORMAL_OPERATION
-                    }
-                }
+                predicted_class = 2; // ALARM_DOOR_AJAR_LEAK
             }
             else {
-                if (v_light_lux <= 267.7000f) {
-                    predicted_class = 1; // VALID_CARGO_LOADING
-                }
-                else {
-                    predicted_class = 0; // NORMAL_OPERATION
-                }
+                predicted_class = 1; // VALID_CARGO_LOADING
             }
         }
     }

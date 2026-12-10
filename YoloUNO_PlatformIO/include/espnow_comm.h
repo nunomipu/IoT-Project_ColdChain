@@ -31,6 +31,7 @@ static portMUX_TYPE g_espnow_mux = portMUX_INITIALIZER_UNLOCKED;
 static volatile uint32_t g_espnow_rx_count = 0;
 static volatile uint32_t g_espnow_lost_count = 0;
 static volatile int8_t   g_espnow_last_rssi = 0;
+static volatile bool     g_espnow_new_pkt = false;
 
 // chamber peer (node_type == 1)
 static volatile uint32_t g_chamber_last_seq = 0;
@@ -91,6 +92,7 @@ static void on_espnow_data_recv(const uint8_t* mac_addr, const uint8_t* incoming
         g_chamber_last_rx_ms = now_ms;
         g_chamber_latest_pkt = pkt;
         g_espnow_rx_count = g_espnow_rx_count + 1;
+        g_espnow_new_pkt = true;
     } else if (pkt.node_type == ESPNOW_NODE_YOLOBIT_VIB) {
         if (g_vib_last_seq > 0 && pkt.seq_id > g_vib_last_seq + 1) {
             g_espnow_lost_count = g_espnow_lost_count + (pkt.seq_id - g_vib_last_seq - 1);
@@ -99,8 +101,18 @@ static void on_espnow_data_recv(const uint8_t* mac_addr, const uint8_t* incoming
         g_vib_last_rx_ms = now_ms;
         g_vib_latest_pkt = pkt;
         g_espnow_rx_count = g_espnow_rx_count + 1;
+        g_espnow_new_pkt = true;
     }
     portEXIT_CRITICAL_ISR(&g_espnow_mux);
+}
+
+static inline bool consume_espnow_new_pkt() {
+    bool has_new = false;
+    portENTER_CRITICAL(&g_espnow_mux);
+    has_new = g_espnow_new_pkt;
+    g_espnow_new_pkt = false;
+    portEXIT_CRITICAL(&g_espnow_mux);
+    return has_new;
 }
 
 static inline void copy_chamber_latest_pkt(espnow_telemetry_pkt_t* out_pkt) {

@@ -37,6 +37,8 @@ class GatewayAIEngine:
         confirmation_samples: int = 3,
         critical_temp_threshold_c: float = 8.0,
         door_open_cm_threshold: float = 10.0,
+        door_ajar_sec: float = 15.0,
+        door_max_loading_sec: float = 30.0,
         slope_warning_deg_min: float = 0.35,
     ):
         self.window_size = window_size
@@ -45,6 +47,8 @@ class GatewayAIEngine:
         self.confirmation_samples = max(1, int(confirmation_samples))
         self.critical_temp_threshold_c = float(critical_temp_threshold_c)
         self.door_open_cm_threshold = float(door_open_cm_threshold)
+        self.door_ajar_sec = float(door_ajar_sec)
+        self.door_max_loading_sec = float(door_max_loading_sec)
         self.slope_warning_deg_min = float(slope_warning_deg_min)
         self.temp_window: deque[float] = deque(maxlen=window_size)
         self.hum_window: deque[float] = deque(maxlen=window_size)
@@ -272,7 +276,7 @@ class GatewayAIEngine:
             ]], dtype=float)
             raw_rf_code = int(rf.predict(X)[0])
         else:
-            if self.door_open_sec >= 30.0 and pir_motion == 0:
+            if self.door_open_sec >= self.door_ajar_sec and pir_motion == 0:
                 raw_rf_code = 2
             elif self.door_open_sec > 0.0 and pir_motion == 1:
                 raw_rf_code = 1
@@ -304,11 +308,11 @@ class GatewayAIEngine:
         ):
             safety_override_code = 3
         elif (not door_closed) and (
-            (self.door_open_sec >= 30.0 and pir_motion == 0)
-            or self.door_open_sec >= 60.0
+            (self.door_open_sec >= self.door_ajar_sec and pir_motion == 0)
+            or self.door_open_sec >= self.door_max_loading_sec
         ):
             safety_override_code = 2
-        elif (not door_closed) and pir_motion == 1 and self.door_open_sec < 60.0:
+        elif (not door_closed) and pir_motion == 1 and self.door_open_sec < self.door_max_loading_sec:
             safety_override_code = 1
 
         ai_status_code = rf_pred_code
@@ -319,8 +323,30 @@ class GatewayAIEngine:
                     guardrail_triggered = True
                 ai_status_code = safety_override_code
 
-            if ai_status_code == 2 and self.door_open_sec < 30.0:
+            if ai_status_code == 2 and self.door_open_sec < self.door_ajar_sec:
                 ai_status_code = 1 if ((not door_closed) and pir_motion == 1) else 0
+                if ai_status_code != rf_pred_code:
+                    guardrail_triggered = True
+
+            if ai_status_code == 1 and (
+                (door_closed and self.door_open_sec <= 0.0)
+                or ((not door_closed) and pir_motion == 0)
+            ):
+                ai_status_code = 0
+                if ai_status_code != rf_pred_code:
+                    guardrail_triggered = True
+
+            if (
+                ai_status_code == 3
+                and vib_rms < 0.30
+                and fault_injected == 0
+                and temp_c < self.critical_temp_threshold_c
+                and (
+                    temp_slope <= 0.05
+                    or (temp_c < 4.5 and temp_slope < self.slope_warning_deg_min)
+                )
+            ):
+                ai_status_code = 0
                 if ai_status_code != rf_pred_code:
                     guardrail_triggered = True
 
@@ -491,7 +517,27 @@ def _run_sensor_fault_unit_verification():
     })
     assert res_p101["ai_status_code"] == 3, f"Expected 3 when vib_rms=0.58 during open door, got {res_p101['ai_status_code']}"
     print(f"  [PASS] Open-Door High Vib Priority -> ai_status_code={res_p101['ai_status_code']} ({res_p101['ai_diagnosis']})")
-    print("[Unit Test] ALL 6 CHECKS PASSED SUCCESSFULLY!")
+
+    # 8. closed door cooling down with PIR toggle must stay normal (no false fan chatter)
+    for seq_i, pir_val in [(12, 1), (13, 0)]:
+        res_cool = engine.analyze_packet({
+            "seq": seq_i,
+            "temp_c": 4.6,
+            "temp_slope_deg_min": -1.5,
+            "humidity_pct": 85.0,
+            "door_dist_cm": 2.2,
+            "door_open_sec": 0.0,
+            "light_lux": 325.0,
+            "pir_motion": pir_val,
+            "compressor_vib_rms": 0.006,
+            "dht20_ok": 1,
+            "ultrasonic_ok": 1,
+            "imu_hw_ok": 1,
+            "fault_injected": 0,
+        })
+        assert res_cool["ai_status_code"] == 0, f"Expected 0 for closed cooling room (pir={pir_val}), got {res_cool['ai_status_code']}"
+    print("  [PASS] Closed-Door Cooling + PIR Toggle Guard -> stays NORMAL_OPERATION (no false fan chatter)")
+    print("[Unit Test] ALL 8 CHECKS PASSED SUCCESSFULLY!")
 
 
 if __name__ == "__main__":

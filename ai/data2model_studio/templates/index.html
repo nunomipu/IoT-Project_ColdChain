@@ -65,6 +65,27 @@
     }
     button.secondary { background: #475569; color: #fff; }
     button.success { background: var(--green); color: #052e16; }
+    button.danger { background: var(--red); color: #fff; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .live-strip {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: #cbd5e1;
+    }
+    .warn-strip {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: #451a03;
+      border: 1px solid var(--amber);
+      color: #fde68a;
+      font-size: 0.82rem;
+      display: none;
+    }
     select, input {
       background: #0f172a;
       color: var(--text);
@@ -134,17 +155,28 @@
     <div class="card">
       <h2>1. Data Collection (Web Serial API &amp; CSV Dataset)</h2>
       <div>
-        <label>Target Label:</label>
-        <select id="captureLabel">
+        <label for="captureLabel">Target Label:</label>
+        <select id="captureLabel" onchange="onLabelChanged()">
           <option value="0">0: NORMAL_OPERATION</option>
           <option value="1">1: VALID_CARGO_LOADING</option>
           <option value="2">2: ALARM_DOOR_AJAR_LEAK</option>
           <option value="3">3: ALARM_COMPRESSOR_DEGRADATION</option>
         </select>
-        <button id="btnConnectSerial" onclick="connectWebSerial()">Connect YoloUNO USB (Web Serial)</button>
-        <button id="btnDisconnectSerial" class="secondary" onclick="disconnectWebSerial()" disabled>Stop / Disconnect</button>
-        <button class="secondary" onclick="regenerateDataset()">Load Sample Cold-Chain Dataset (1,200 rows)</button>
+        <button type="button" id="btnConnectSerial" onclick="connectWebSerial()">Connect YoloUNO USB (Web Serial)</button>
+        <button type="button" id="btnRecordSerial" class="success" onclick="toggleRecording()" disabled>Start Recording</button>
+        <button type="button" id="btnDisconnectSerial" class="secondary" onclick="disconnectWebSerial()" disabled>Disconnect</button>
+        <button type="button" class="secondary" onclick="regenerateDataset()">Reset Sample Dataset (1,200 rows)</button>
       </div>
+      <div style="margin-top:6px; font-size:0.82rem; color:var(--muted);">
+        <label style="cursor:pointer;">
+          <input type="checkbox" id="chkStrictGuard" checked />
+          Block packets that contradict Target Label (prevents accidental mislabeling)
+        </label>
+      </div>
+      <div id="livePreview" class="live-strip" role="status" aria-live="polite">
+        Live Serial Preview: Not connected (connect USB to preview sensor readings before recording).
+      </div>
+      <div id="labelWarning" class="warn-strip" role="alert" aria-live="assertive"></div>
       <div id="datasetSummary" style="margin-top:10px; font-size:0.86rem; color:var(--muted);">Loading dataset...</div>
       <table>
         <thead>
@@ -191,7 +223,73 @@
     let port = null;
     let serialReader = null;
     let serialPipeDone = null;
-    let serialCapturing = false;
+    let serialConnected = false;
+    let isRecording = false;
+    let recordedInSession = 0;
+
+    function updateRecordUI() {
+      const btn = document.getElementById('btnRecordSerial');
+      const badge = document.getElementById('serialStatus');
+      btn.disabled = !serialConnected;
+      if (isRecording) {
+        btn.textContent = `Pause Recording (${recordedInSession} saved)`;
+        btn.className = 'danger';
+        badge.textContent = `Web Serial: RECORDING (Label ${document.getElementById('captureLabel').value})`;
+        badge.style.background = '#7f1d1d';
+        badge.style.color = '#fca5a5';
+      } else if (serialConnected) {
+        btn.textContent = 'Start Recording';
+        btn.className = 'success';
+        badge.textContent = 'Web Serial: Connected (Preview Only)';
+        badge.style.background = '#1e3a8a';
+        badge.style.color = '#93c5fd';
+      } else {
+        btn.textContent = 'Start Recording';
+        btn.className = 'success';
+        badge.textContent = 'Web Serial: Disconnected';
+        badge.style.background = '#1e3a8a';
+        badge.style.color = '#93c5fd';
+      }
+    }
+
+    function onLabelChanged() {
+      if (isRecording) {
+        isRecording = false;
+        updateRecordUI();
+        const warn = document.getElementById('labelWarning');
+        warn.style.display = 'block';
+        warn.textContent = 'Recording paused automatically after changing Target Label. Position sensors for the new label, then click "Start Recording".';
+      }
+    }
+
+    function toggleRecording() {
+      if (!serialConnected) return;
+      isRecording = !isRecording;
+      if (isRecording) {
+        recordedInSession = 0;
+        document.getElementById('labelWarning').style.display = 'none';
+      }
+      updateRecordUI();
+    }
+
+    function validateLabelConsistency(classId, pkt) {
+      const temp = Number(pkt.temp_c ?? 0);
+      const dist = Number(pkt.door_dist_cm ?? 0);
+      const vib = Number(pkt.compressor_vib_rms ?? 0);
+      if (classId === 0) {
+        if (dist > 10.0) return `Skipped: Target is 0:NORMAL_OPERATION, but door is OPEN (door_dist_cm=${dist.toFixed(1)} cm > 10 cm). Place door closed (< 8 cm) or switch label.`;
+        if (vib >= 0.35) return `Skipped: Target is 0:NORMAL_OPERATION, but vibration is HIGH (vib_rms=${vib.toFixed(3)} g). Press Button B on Yolo:Bit or switch label to 3.`;
+        if (temp >= 6.0) return `Skipped: Target is 0:NORMAL_OPERATION, but temp is elevated (${temp.toFixed(2)} °C >= 6.0 °C).`;
+      } else if (classId === 1) {
+        if (dist <= 10.0) return `Skipped: Target is 1:VALID_CARGO_LOADING, but door is CLOSED (${dist.toFixed(1)} cm <= 10 cm). Open door & wave PIR.`;
+        if (vib >= 0.35) return `Skipped: Target is 1:VALID_CARGO_LOADING, but compressor vibration fault is active (${vib.toFixed(3)} g).`;
+      } else if (classId === 2) {
+        if (dist <= 10.0) return `Skipped: Target is 2:ALARM_DOOR_AJAR_LEAK, but door is CLOSED (${dist.toFixed(1)} cm <= 10 cm). Open door (> 12 cm) with PIR=0.`;
+      } else if (classId === 3) {
+        if (vib < 0.30 && temp < 4.2) return `Skipped: Target is 3:ALARM_COMPRESSOR_DEGRADATION, but neither high vibration (${vib.toFixed(3)} g) nor elevated temp (${temp.toFixed(2)} °C) is active.`;
+      }
+      return null;
+    }
 
     async function loadDataset() {
       const res = await fetch('/api/dataset');
@@ -202,7 +300,7 @@
         `Total Samples: <b>${data.total_samples}</b> &nbsp;(${counts})`;
       const tbody = document.getElementById('previewBody');
       tbody.innerHTML = '';
-      (data.preview || []).slice(0, 10).forEach(r => {
+      (data.preview || []).slice(-10).reverse().forEach(r => {
         const tr = document.createElement('tr');
         tr.innerHTML = `<td>${r.temp_c}</td><td>${r.humidity_pct}</td><td>${r.door_dist_cm}</td>
                         <td>${r.light_lux}</td><td>${r.pir_motion}</td><td>${r.vib_rms}</td>
@@ -248,7 +346,8 @@
     }
 
     async function disconnectWebSerial() {
-      serialCapturing = false;
+      serialConnected = false;
+      isRecording = false;
       try {
         if (serialReader) {
           await serialReader.cancel();
@@ -266,30 +365,45 @@
       } catch (err) {
         console.error(err);
       } finally {
-        document.getElementById('serialStatus').textContent = 'Web Serial: Disconnected';
         document.getElementById('btnConnectSerial').disabled = false;
         document.getElementById('btnDisconnectSerial').disabled = true;
+        document.getElementById('livePreview').textContent =
+          'Live Serial Preview: Disconnected.';
+        updateRecordUI();
       }
     }
 
     async function connectWebSerial() {
+      const warnEl = document.getElementById('labelWarning');
       if (!('serial' in navigator)) {
-        alert('Web Serial API requires Chrome or Edge browser.');
+        warnEl.style.display = 'block';
+        warnEl.textContent = 'Web Serial API requires Chrome or Edge browser (on http://127.0.0.1:5000 or http://localhost:5000).';
         return;
       }
-      if (serialCapturing) return;
+      if (serialConnected) return;
+      warnEl.style.display = 'none';
       try {
         port = await navigator.serial.requestPort();
-        await port.open({ baudRate: 115200 });
-        serialCapturing = true;
-        document.getElementById('serialStatus').textContent = 'Web Serial: Connected (115200 bps)';
+        if (!port.readable) {
+          await port.open({ baudRate: 115200 });
+        }
+        // Enable DTR without pulsing RTS so ESP32-S3 USB JTAG/Serial HWCDC streams JSON without resetting
+        try {
+          await port.setSignals({ dataTerminalReady: true, requestToSend: false });
+        } catch (_) {}
+        serialConnected = true;
+        isRecording = false;
+        recordedInSession = 0;
         document.getElementById('btnConnectSerial').disabled = true;
         document.getElementById('btnDisconnectSerial').disabled = false;
+        document.getElementById('livePreview').textContent =
+          'Live Serial Preview: Connected! Waiting for JSON telemetry from NODE_DOOR (every 2 s)...';
+        updateRecordUI();
         const decoder = new TextDecoderStream();
         serialPipeDone = port.readable.pipeTo(decoder.writable);
         serialReader = decoder.readable.getReader();
         let buffer = '';
-        while (serialCapturing) {
+        while (serialConnected) {
           const { value, done } = await serialReader.read();
           if (done) break;
           buffer += value;
@@ -300,9 +414,24 @@
               try {
                 const pkt = JSON.parse(line.trim());
                 if (pkt.rpc_ack !== undefined || pkt.temp_c === undefined) continue;
+                document.getElementById('livePreview').textContent =
+                  `Live Preview | T=${Number(pkt.temp_c).toFixed(2)}°C | RH=${Number(pkt.humidity_pct ?? 0).toFixed(1)}% | ` +
+                  `Door=${Number(pkt.door_dist_cm ?? -1).toFixed(1)}cm | Light=${Number(pkt.light_lux ?? 0).toFixed(0)}lx | ` +
+                  `PIR=${pkt.pir_motion ?? 0} | Vib=${Number(pkt.compressor_vib_rms ?? 0).toFixed(3)}g | ` +
+                  `HW TinyML=${pkt.tinyml_label ?? 'N/A'}`;
+                if (!isRecording) continue;
                 if (pkt.dht20_ok === 0 || pkt.ultrasonic_ok === 0 || Number(pkt.door_dist_cm) < 0) continue;
                 const class_id = parseInt(document.getElementById('captureLabel').value, 10);
-                await fetch('/api/dataset/append', {
+                const strictGuard = document.getElementById('chkStrictGuard').checked;
+                const mismatchMsg = validateLabelConsistency(class_id, pkt);
+                if (mismatchMsg) {
+                  warnEl.style.display = 'block';
+                  warnEl.textContent = mismatchMsg;
+                  if (strictGuard) continue;
+                } else {
+                  warnEl.style.display = 'none';
+                }
+                const resp = await fetch('/api/dataset/append', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
@@ -318,15 +447,28 @@
                     ultrasonic_ok: pkt.ultrasonic_ok ?? 1
                   })
                 });
-                loadDataset();
+                const resJson = await resp.json();
+                if (resJson.status === 'ok') {
+                  recordedInSession += 1;
+                  updateRecordUI();
+                  loadDataset();
+                }
               } catch (e) {}
             }
           }
         }
       } catch (err) {
         console.error(err);
+        if (err && err.name !== 'NotFoundError') {
+          let hint = '';
+          if (err.name === 'NetworkError' || String(err.message || '').includes('Failed to open')) {
+            hint = ' -> Cổng COM đang bị Gateway (main.py), VS Code Serial Monitor, hoặc tab trình duyệt khác chiếm! Hãy đóng các cửa sổ đó (hoặc rút/cắm lại cáp USB NODE_DOOR) rồi bấm Connect lại.';
+          }
+          warnEl.style.display = 'block';
+          warnEl.textContent = `Web Serial Error (${err.name}): ${err.message}${hint}`;
+        }
       } finally {
-        if (serialCapturing) {
+        if (serialConnected) {
           await disconnectWebSerial();
         }
       }

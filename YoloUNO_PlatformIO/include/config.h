@@ -50,7 +50,7 @@
 #define WIFI_CONNECT_TIMEOUT_MS 4000
 #define ESPNOW_WIFI_CHANNEL     1
 #define LOCK_ESPNOW_CHANNEL_1   1
-#define ESPNOW_PEER_TIMEOUT_MS  8000
+#define ESPNOW_PEER_TIMEOUT_MS  12000
 
 #define SOFTAP_SSID             "YoloUNO-ColdChain-AP"
 #ifndef SOFTAP_PASSWORD
@@ -99,7 +99,9 @@
 #define YOLOBIT_LED_PIN         45
 #define YOLOBIT_LED_COUNT       25
 
-// telemetry interval
-#define TELEMETRY_INTERVAL_MS   2000
+// telemetry & door ajar thresholds
+#define TELEMETRY_INTERVAL_MS         2000
+#define DOOR_AJAR_TIMEOUT_MS          15000UL  // 15s open with PIR=0 -> ALARM_DOOR_AJAR_LEAK
+#define DOOR_MAX_LOADING_TIMEOUT_MS   30000UL  // 30s open even with PIR=1 -> ALARM_DOOR_AJAR_LEAK
 
 #endif // __CONFIG_H__

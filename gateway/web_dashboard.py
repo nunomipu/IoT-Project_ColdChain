@@ -307,9 +307,12 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         .replace(/'/g, '&#39;');
     }
 
+    let dashBusy = false;
     async function refreshDashboard() {
+      if (dashBusy) return;
+      dashBusy = true;
       try {
-        const res = await fetch('/api/state');
+        const res = await fetch('/api/state', { cache: 'no-store' });
         const data = await res.json();
         const cur = data.latest || {};
         if (cur.temp_c !== undefined) {
@@ -440,7 +443,9 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             <td>${escapeHtml(ev.recommended_action)}</td>`;
           tbody.appendChild(tr);
         });
-      } catch (e) {}
+      } catch (e) {} finally {
+        dashBusy = false;
+      }
     }
 
     setInterval(refreshDashboard, 2000);

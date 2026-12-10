@@ -80,9 +80,14 @@ static const char LOCAL_WEB_HTML[] PROGMEM = R"rawliteral(
     <button class="warn" onclick="sendCtrl(null, 90)">Open Door (90°)</button>
   </div>
   <script>
+    let refreshBusy = false;
     async function refresh(){
+      if(refreshBusy) return;
+      refreshBusy = true;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 1800);
       try{
-        const r = await fetch('/api/telemetry');
+        const r = await fetch('/api/telemetry', {signal: ctrl.signal, cache: 'no-store'});
         const d = await r.json();
         document.getElementById('temp').textContent = d.temp_c.toFixed(1)+' °C';
         document.getElementById('rawtemp').textContent = d.raw_temp_c.toFixed(1)+' °C (-'+d.temp_offset_c.toFixed(1)+')';
@@ -93,13 +98,19 @@ static const char LOCAL_WEB_HTML[] PROGMEM = R"rawliteral(
         document.getElementById('tinyml').textContent = d.tinyml_label;
         document.getElementById('infer').textContent = d.tinyml_infer_us.toFixed(2)+' us ('+d.tinyml_100x_us+' us/100x)';
       }catch(e){}
+      finally{
+        clearTimeout(timer);
+        refreshBusy = false;
+      }
     }
     async function sendCtrl(fan, servo){
       const body = {};
       if(fan !== null) body.fan_relay = fan;
       if(servo !== null) body.door_servo_angle = servo;
-      await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-      refresh();
+      try{
+        await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      }catch(e){}
+      setTimeout(refresh, 150);
     }
     setInterval(refresh, 2000);
     refresh();
@@ -109,11 +120,13 @@ static const char LOCAL_WEB_HTML[] PROGMEM = R"rawliteral(
 )rawliteral";
 
 static inline void handle_root_page() {
+    g_web_server.sendHeader("Connection", "close");
     g_web_server.send_P(200, "text/html", LOCAL_WEB_HTML);
 }
 
 static inline void handle_api_telemetry() {
     if (!g_state_ptr) {
+        g_web_server.sendHeader("Connection", "close");
         g_web_server.send(500, "application/json", "{\"error\":\"no_state\"}");
         return;
     }
@@ -153,6 +166,7 @@ static inline void handle_api_telemetry() {
         g_state_ptr->door_servo_angle,
         FIRMWARE_VERSION
     );
+    g_web_server.sendHeader("Connection", "close");
     g_web_server.send(200, "application/json", buf);
 }
 
@@ -178,6 +192,7 @@ static inline int parse_json_int_or_bool(const String& body, const char* key, in
 
 static inline void handle_api_control() {
     if (!g_state_ptr) {
+        g_web_server.sendHeader("Connection", "close");
         g_web_server.send(500, "application/json", "{\"error\":\"no_state\"}");
         return;
     }
@@ -188,6 +203,7 @@ static inline void handle_api_control() {
     if (g_actuate_callback) {
         g_actuate_callback(new_fan, new_servo);
     }
+    g_web_server.sendHeader("Connection", "close");
     g_web_server.send(200, "application/json", "{\"status\":\"ok\"}");
 }
 
@@ -199,6 +215,7 @@ static inline void init_local_webserver(
     g_actuate_callback = actuate_cb;
 
     WiFi.mode(WIFI_AP_STA);
+    WiFi.setSleep(false);
     WiFi.setTxPower(WIFI_POWER_11dBm);
 #if LOCK_ESPNOW_CHANNEL_1
     // Lock SoftAP to channel 1 for ESP-NOW
@@ -235,6 +252,7 @@ static inline void init_local_webserver(
     g_web_server.on("/", HTTP_GET, handle_root_page);
     g_web_server.on("/api/telemetry", HTTP_GET, handle_api_telemetry);
     g_web_server.on("/api/control", HTTP_POST, handle_api_control);
+    g_web_server.enableDelay(false);
     g_web_server.begin();
 }
 

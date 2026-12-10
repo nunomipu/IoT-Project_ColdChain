@@ -7,6 +7,7 @@
     "description": "CoreIOT remote monitoring, value cards, time-series drift chart, alarms table, and RPC controls for COLD_ROOM_01",
     "widgets": {
       "temp_gauge_01": {
+        "id": "temp_gauge_01",
         "isSystemType": true,
         "bundleAlias": "analogue_gauges",
         "typeAlias": "radial_gauge_canvas_gauges",
@@ -43,14 +44,27 @@
             "minValue": -5,
             "maxValue": 15,
             "highlights": [
-              { "from": -5, "to": 5, "color": "#22c55e" },
-              { "from": 5, "to": 8, "color": "#f59e0b" },
-              { "from": 8, "to": 15, "color": "#ef4444" }
+              {
+                "from": -5,
+                "to": 5,
+                "color": "#22c55e"
+              },
+              {
+                "from": 5,
+                "to": 8,
+                "color": "#f59e0b"
+              },
+              {
+                "from": 8,
+                "to": 15,
+                "color": "#ef4444"
+              }
             ]
           }
         }
       },
       "thermal_drift_chart_02": {
+        "id": "thermal_drift_chart_02",
         "isSystemType": true,
         "bundleAlias": "charts",
         "typeAlias": "basic_timeseries",
@@ -68,9 +82,33 @@
               "name": "COLD_ROOM_01",
               "entityAliasId": "alias_cold_room_01",
               "dataKeys": [
-                { "name": "temperature", "type": "timeseries", "label": "Temperature (°C)", "color": "#0284c7", "units": "°C", "decimals": 2, "settings": {} },
-                { "name": "dew_point_c", "type": "timeseries", "label": "Dew Point (°C)", "color": "#a855f7", "units": "°C", "decimals": 2, "settings": {} },
-                { "name": "temp_slope_deg_min", "type": "timeseries", "label": "Thermal Slope (°C/min)", "color": "#f59e0b", "units": "°C/min", "decimals": 3, "settings": {} }
+                {
+                  "name": "temperature",
+                  "type": "timeseries",
+                  "label": "Temperature (°C)",
+                  "color": "#0284c7",
+                  "units": "°C",
+                  "decimals": 2,
+                  "settings": {}
+                },
+                {
+                  "name": "dew_point_c",
+                  "type": "timeseries",
+                  "label": "Dew Point (°C)",
+                  "color": "#a855f7",
+                  "units": "°C",
+                  "decimals": 2,
+                  "settings": {}
+                },
+                {
+                  "name": "temp_slope_deg_min",
+                  "type": "timeseries",
+                  "label": "Thermal Slope (°C/min)",
+                  "color": "#f59e0b",
+                  "units": "°C/min",
+                  "decimals": 3,
+                  "settings": {}
+                }
               ]
             }
           ],
@@ -106,6 +144,7 @@
         }
       },
       "ai_diag_card_03": {
+        "id": "ai_diag_card_03",
         "isSystemType": true,
         "bundleAlias": "cards",
         "typeAlias": "value_card",
@@ -123,7 +162,13 @@
               "name": "COLD_ROOM_01",
               "entityAliasId": "alias_cold_room_01",
               "dataKeys": [
-                { "name": "ai_diagnosis", "type": "timeseries", "label": "AI Diagnosis", "color": "#6366f1", "settings": {} }
+                {
+                  "name": "ai_diagnosis",
+                  "type": "timeseries",
+                  "label": "AI Diagnosis",
+                  "color": "#6366f1",
+                  "settings": {}
+                }
               ]
             }
           ],
@@ -146,6 +191,7 @@
         }
       },
       "ettt_card_04": {
+        "id": "ettt_card_04",
         "isSystemType": true,
         "bundleAlias": "cards",
         "typeAlias": "value_card",
@@ -163,7 +209,15 @@
               "name": "COLD_ROOM_01",
               "entityAliasId": "alias_cold_room_01",
               "dataKeys": [
-                { "name": "ettt_min", "type": "timeseries", "label": "ETTT", "color": "#16a34a", "units": " min", "decimals": 1, "settings": {} }
+                {
+                  "name": "ettt_min",
+                  "type": "timeseries",
+                  "label": "ETTT",
+                  "color": "#16a34a",
+                  "units": " min",
+                  "decimals": 1,
+                  "settings": {}
+                }
               ]
             }
           ],
@@ -188,6 +242,7 @@
         }
       },
       "door_open_card_05": {
+        "id": "door_open_card_05",
         "isSystemType": true,
         "bundleAlias": "cards",
         "typeAlias": "value_card",
@@ -205,7 +260,15 @@
               "name": "COLD_ROOM_01",
               "entityAliasId": "alias_cold_room_01",
               "dataKeys": [
-                { "name": "door_open_sec", "type": "timeseries", "label": "Door Open Sec", "color": "#db2777", "units": " s", "decimals": 1, "settings": {} }
+                {
+                  "name": "door_open_sec",
+                  "type": "timeseries",
+                  "label": "Door Open Sec",
+                  "color": "#db2777",
+                  "units": " s",
+                  "decimals": 1,
+                  "settings": {}
+                }
               ]
             }
           ],
@@ -230,6 +293,7 @@
         }
       },
       "humidity_card_06": {
+        "id": "humidity_card_06",
         "isSystemType": true,
         "bundleAlias": "cards",
         "typeAlias": "value_card",
@@ -247,7 +311,15 @@
               "name": "COLD_ROOM_01",
               "entityAliasId": "alias_cold_room_01",
               "dataKeys": [
-                { "name": "humidity", "type": "timeseries", "label": "Humidity", "color": "#0284c7", "units": " %", "decimals": 1, "settings": {} }
+                {
+                  "name": "humidity",
+                  "type": "timeseries",
+                  "label": "Humidity",
+                  "color": "#0284c7",
+                  "units": " %",
+                  "decimals": 1,
+                  "settings": {}
+                }
               ]
             }
           ],
@@ -272,6 +344,7 @@
         }
       },
       "vib_card_07": {
+        "id": "vib_card_07",
         "isSystemType": true,
         "bundleAlias": "cards",
         "typeAlias": "value_card",
@@ -289,7 +362,15 @@
               "name": "COLD_ROOM_01",
               "entityAliasId": "alias_cold_room_01",
               "dataKeys": [
-                { "name": "compressor_vib_rms", "type": "timeseries", "label": "Vibration RMS", "color": "#f59e0b", "units": " g", "decimals": 3, "settings": {} }
+                {
+                  "name": "compressor_vib_rms",
+                  "type": "timeseries",
+                  "label": "Vibration RMS",
+                  "color": "#f59e0b",
+                  "units": " g",
+                  "decimals": 3,
+                  "settings": {}
+                }
               ]
             }
           ],
@@ -314,6 +395,7 @@
         }
       },
       "dew_point_card_08": {
+        "id": "dew_point_card_08",
         "isSystemType": true,
         "bundleAlias": "cards",
         "typeAlias": "value_card",
@@ -331,7 +413,15 @@
               "name": "COLD_ROOM_01",
               "entityAliasId": "alias_cold_room_01",
               "dataKeys": [
-                { "name": "dew_point_c", "type": "timeseries", "label": "Dew Point", "color": "#7c3aed", "units": " °C", "decimals": 1, "settings": {} }
+                {
+                  "name": "dew_point_c",
+                  "type": "timeseries",
+                  "label": "Dew Point",
+                  "color": "#7c3aed",
+                  "units": " °C",
+                  "decimals": 1,
+                  "settings": {}
+                }
               ]
             }
           ],
@@ -356,10 +446,11 @@
         }
       },
       "rpc_fan_switch_09": {
+        "id": "rpc_fan_switch_09",
         "isSystemType": true,
         "bundleAlias": "control_widgets",
-        "typeAlias": "switch_control",
-        "typeFullFqn": "system.control_widgets.switch_control",
+        "typeAlias": "single_switch",
+        "typeFullFqn": "system.single_switch",
         "type": "rpc",
         "title": "Fan Relay (Cooling)",
         "sizeX": 3,
@@ -377,14 +468,19 @@
           "settings": {
             "showLabel": true,
             "label": "Fan Relay (ON / OFF)",
-            "showOnOffLabels": true,
             "initialState": {
               "action": "EXECUTE_RPC",
               "defaultValue": false,
               "executeRpc": {
                 "method": "getStateFAN",
                 "requestTimeout": 5000,
-                "requestPersistent": false
+                "requestPersistent": false,
+                "persistentPollingInterval": 1000
+              },
+              "dataToValue": {
+                "type": "NONE",
+                "compareToValue": true,
+                "dataToValueFunction": "return data;"
               }
             },
             "onUpdateState": {
@@ -392,7 +488,13 @@
               "executeRpc": {
                 "method": "setFanRelay",
                 "requestTimeout": 5000,
-                "requestPersistent": false
+                "requestPersistent": false,
+                "persistentPollingInterval": 1000
+              },
+              "valueToData": {
+                "type": "CONSTANT",
+                "constantValue": true,
+                "valueToDataFunction": "return value;"
               }
             },
             "offUpdateState": {
@@ -400,17 +502,33 @@
               "executeRpc": {
                 "method": "setFanRelay",
                 "requestTimeout": 5000,
-                "requestPersistent": false
+                "requestPersistent": false,
+                "persistentPollingInterval": 1000
+              },
+              "valueToData": {
+                "type": "CONSTANT",
+                "constantValue": false,
+                "valueToDataFunction": "return value;"
+              }
+            },
+            "disabledState": {
+              "action": "DO_NOTHING",
+              "defaultValue": false,
+              "dataToValue": {
+                "type": "NONE",
+                "compareToValue": true,
+                "dataToValueFunction": "return data;"
               }
             }
           }
         }
       },
       "rpc_door_servo_10": {
+        "id": "rpc_door_servo_10",
         "isSystemType": true,
         "bundleAlias": "control_widgets",
-        "typeAlias": "switch_control",
-        "typeFullFqn": "system.control_widgets.switch_control",
+        "typeAlias": "single_switch",
+        "typeFullFqn": "system.single_switch",
         "type": "rpc",
         "title": "Door Servo (0° / 90°)",
         "sizeX": 3,
@@ -428,14 +546,19 @@
           "settings": {
             "showLabel": true,
             "label": "Door Servo (Close / Open)",
-            "showOnOffLabels": true,
             "initialState": {
               "action": "EXECUTE_RPC",
               "defaultValue": false,
               "executeRpc": {
                 "method": "getStateDOOR",
                 "requestTimeout": 5000,
-                "requestPersistent": false
+                "requestPersistent": false,
+                "persistentPollingInterval": 1000
+              },
+              "dataToValue": {
+                "type": "NONE",
+                "compareToValue": true,
+                "dataToValueFunction": "return data;"
               }
             },
             "onUpdateState": {
@@ -443,7 +566,13 @@
               "executeRpc": {
                 "method": "setDoorServo",
                 "requestTimeout": 5000,
-                "requestPersistent": false
+                "requestPersistent": false,
+                "persistentPollingInterval": 1000
+              },
+              "valueToData": {
+                "type": "CONSTANT",
+                "constantValue": true,
+                "valueToDataFunction": "return value;"
               }
             },
             "offUpdateState": {
@@ -451,13 +580,29 @@
               "executeRpc": {
                 "method": "setDoorServo",
                 "requestTimeout": 5000,
-                "requestPersistent": false
+                "requestPersistent": false,
+                "persistentPollingInterval": 1000
+              },
+              "valueToData": {
+                "type": "CONSTANT",
+                "constantValue": false,
+                "valueToDataFunction": "return value;"
+              }
+            },
+            "disabledState": {
+              "action": "DO_NOTHING",
+              "defaultValue": false,
+              "dataToValue": {
+                "type": "NONE",
+                "compareToValue": true,
+                "dataToValueFunction": "return data;"
               }
             }
           }
         }
       },
       "alarms_table_11": {
+        "id": "alarms_table_11",
         "isSystemType": true,
         "bundleAlias": "alarm_widgets",
         "typeAlias": "alarms_table",
@@ -475,11 +620,41 @@
               "name": "COLD_ROOM_01",
               "entityAliasId": "alias_cold_room_01",
               "dataKeys": [
-                { "name": "createdTime", "type": "alarm", "label": "Created time", "color": "#545454", "settings": {} },
-                { "name": "originator", "type": "alarm", "label": "Originator", "color": "#545454", "settings": {} },
-                { "name": "type", "type": "alarm", "label": "Alarm Type", "color": "#545454", "settings": {} },
-                { "name": "severity", "type": "alarm", "label": "Severity", "color": "#545454", "settings": {} },
-                { "name": "status", "type": "alarm", "label": "Status", "color": "#545454", "settings": {} }
+                {
+                  "name": "createdTime",
+                  "type": "alarm",
+                  "label": "Created time",
+                  "color": "#545454",
+                  "settings": {}
+                },
+                {
+                  "name": "originator",
+                  "type": "alarm",
+                  "label": "Originator",
+                  "color": "#545454",
+                  "settings": {}
+                },
+                {
+                  "name": "type",
+                  "type": "alarm",
+                  "label": "Alarm Type",
+                  "color": "#545454",
+                  "settings": {}
+                },
+                {
+                  "name": "severity",
+                  "type": "alarm",
+                  "label": "Severity",
+                  "color": "#545454",
+                  "settings": {}
+                },
+                {
+                  "name": "status",
+                  "type": "alarm",
+                  "label": "Status",
+                  "color": "#545454",
+                  "settings": {}
+                }
               ]
             }
           ],
@@ -488,11 +663,41 @@
             "name": "COLD_ROOM_01",
             "entityAliasId": "alias_cold_room_01",
             "dataKeys": [
-              { "name": "createdTime", "type": "alarm", "label": "Created time", "color": "#545454", "settings": {} },
-              { "name": "originator", "type": "alarm", "label": "Originator", "color": "#545454", "settings": {} },
-              { "name": "type", "type": "alarm", "label": "Alarm Type", "color": "#545454", "settings": {} },
-              { "name": "severity", "type": "alarm", "label": "Severity", "color": "#545454", "settings": {} },
-              { "name": "status", "type": "alarm", "label": "Status", "color": "#545454", "settings": {} }
+              {
+                "name": "createdTime",
+                "type": "alarm",
+                "label": "Created time",
+                "color": "#545454",
+                "settings": {}
+              },
+              {
+                "name": "originator",
+                "type": "alarm",
+                "label": "Originator",
+                "color": "#545454",
+                "settings": {}
+              },
+              {
+                "name": "type",
+                "type": "alarm",
+                "label": "Alarm Type",
+                "color": "#545454",
+                "settings": {}
+              },
+              {
+                "name": "severity",
+                "type": "alarm",
+                "label": "Severity",
+                "color": "#545454",
+                "settings": {}
+              },
+              {
+                "name": "status",
+                "type": "alarm",
+                "label": "Status",
+                "color": "#545454",
+                "settings": {}
+              }
             ]
           },
           "useDashboardTimewindow": true,
@@ -503,7 +708,12 @@
             "allowAcknowledgment": true,
             "allowClear": true,
             "alarmFilterConfig": {
-              "statusList": ["ACTIVE_UNACK", "ACTIVE_ACK", "CLEARED_UNACK", "CLEARED_ACK"]
+              "statusList": [
+                "ACTIVE_UNACK",
+                "ACTIVE_ACK",
+                "CLEARED_UNACK",
+                "CLEARED_ACK"
+              ]
             }
           }
         }
@@ -516,17 +726,72 @@
         "layouts": {
           "main": {
             "widgets": {
-              "temp_gauge_01": { "sizeX": 4, "sizeY": 4, "row": 0, "col": 0 },
-              "thermal_drift_chart_02": { "sizeX": 8, "sizeY": 4, "row": 0, "col": 4 },
-              "ai_diag_card_03": { "sizeX": 6, "sizeY": 2, "row": 4, "col": 0 },
-              "ettt_card_04": { "sizeX": 3, "sizeY": 2, "row": 4, "col": 6 },
-              "door_open_card_05": { "sizeX": 3, "sizeY": 2, "row": 4, "col": 9 },
-              "humidity_card_06": { "sizeX": 2, "sizeY": 2, "row": 6, "col": 0 },
-              "vib_card_07": { "sizeX": 2, "sizeY": 2, "row": 6, "col": 2 },
-              "dew_point_card_08": { "sizeX": 2, "sizeY": 2, "row": 6, "col": 4 },
-              "rpc_fan_switch_09": { "sizeX": 3, "sizeY": 2, "row": 6, "col": 6 },
-              "rpc_door_servo_10": { "sizeX": 3, "sizeY": 2, "row": 6, "col": 9 },
-              "alarms_table_11": { "sizeX": 12, "sizeY": 4, "row": 8, "col": 0 }
+              "temp_gauge_01": {
+                "sizeX": 4,
+                "sizeY": 4,
+                "row": 0,
+                "col": 0
+              },
+              "thermal_drift_chart_02": {
+                "sizeX": 8,
+                "sizeY": 4,
+                "row": 0,
+                "col": 4
+              },
+              "ai_diag_card_03": {
+                "sizeX": 6,
+                "sizeY": 2,
+                "row": 4,
+                "col": 0
+              },
+              "ettt_card_04": {
+                "sizeX": 3,
+                "sizeY": 2,
+                "row": 4,
+                "col": 6
+              },
+              "door_open_card_05": {
+                "sizeX": 3,
+                "sizeY": 2,
+                "row": 4,
+                "col": 9
+              },
+              "humidity_card_06": {
+                "sizeX": 2,
+                "sizeY": 2,
+                "row": 6,
+                "col": 0
+              },
+              "vib_card_07": {
+                "sizeX": 2,
+                "sizeY": 2,
+                "row": 6,
+                "col": 2
+              },
+              "dew_point_card_08": {
+                "sizeX": 2,
+                "sizeY": 2,
+                "row": 6,
+                "col": 4
+              },
+              "rpc_fan_switch_09": {
+                "sizeX": 3,
+                "sizeY": 2,
+                "row": 6,
+                "col": 6
+              },
+              "rpc_door_servo_10": {
+                "sizeX": 3,
+                "sizeY": 2,
+                "row": 6,
+                "col": 9
+              },
+              "alarms_table_11": {
+                "sizeX": 12,
+                "sizeY": 4,
+                "row": 8,
+                "col": 0
+              }
             },
             "gridSettings": {
               "backgroundColor": "#eeeeee",

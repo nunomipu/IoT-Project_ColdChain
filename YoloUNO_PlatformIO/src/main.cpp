@@ -47,27 +47,48 @@ static ColdChainState g_state = {
 };
 
 // benchtop calibration and button state
-static bool  g_calibrated = false;
-static float g_ambient_temp_offset = 0.0f;
-static uint32_t g_door_open_ticks = 0;
-static bool  g_yolobit_fault_injected = false;
+static const uint32_t FAST_UI_POLL_MS = 250;
+static bool     g_calibrated = false;
+static float    g_ambient_temp_offset = 0.0f;
+static bool     g_door_is_open = false;
+static uint32_t g_door_open_start_ms = 0;
+static uint32_t g_door_open_ms = 0;
+static bool     g_yolobit_fault_injected = false;
+static bool     g_yolobit_force_tx = false;
 
 static uint32_t g_last_telemetry_ms = 0;
+static uint32_t g_last_fast_poll_ms = 0;
+static uint32_t g_last_local_dht_ms = 0;
 static String   g_serial_rx_buffer = "";
 static int      g_last_servo_written = -1;
 static bool     g_servo_pwm_active = false;
 static uint32_t g_servo_move_ms = 0;
+static bool     g_fan_auto_latched = false;
+static bool     g_clear_fault_pending = false;
+static uint32_t g_clear_fault_start_ms = 0;
+static char     g_prev_lcd_row0[17] = "";
+static char     g_prev_lcd_row1[17] = "";
+static int      g_prev_neo_code = -99;
+
+static void reset_lcd_cache() {
+    g_prev_lcd_row0[0] = '\0';
+    g_prev_lcd_row1[0] = '\0';
+    g_prev_neo_code = -99;
+}
 
 // Servo PWM (50 Hz)
-static void set_servo_angle(int angle_deg) {
+static void set_servo_angle(int angle_deg, bool force_drive = false) {
     angle_deg = constrain(angle_deg, 0, 180);
     g_state.door_servo_angle = angle_deg;
 #if !defined(NODE_ROLE_YOLOBIT_VIB)
-    if (angle_deg == g_last_servo_written) {
+    if (!force_drive && angle_deg == g_last_servo_written) {
         return;
     }
     g_last_servo_written = angle_deg;
-    uint32_t duty = map(angle_deg, 0, 180, 574, 1884);
+    // Calibrated so 0 deg = 0.70ms (574), 90 deg = 1.86ms (1520, equivalent to 130 deg on 574..1884 scale), 180 deg = 2.50ms (2048)
+    uint32_t duty = (angle_deg <= 90)
+        ? map(angle_deg, 0, 90, 574, 1520)
+        : map(angle_deg, 90, 180, 1520, 2048);
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
     ledcWrite(DOOR_SERVO_PIN, duty);
 #else
@@ -80,7 +101,7 @@ static void set_servo_angle(int angle_deg) {
 
 static void poll_servo_idle(uint32_t now_ms) {
 #if !defined(NODE_ROLE_YOLOBIT_VIB)
-    if (g_servo_pwm_active && (now_ms - g_servo_move_ms >= 500)) {
+    if (g_servo_pwm_active && (now_ms - g_servo_move_ms >= 700)) {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
         ledcWrite(DOOR_SERVO_PIN, 0);
 #else
@@ -93,17 +114,25 @@ static void poll_servo_idle(uint32_t now_ms) {
 #endif
 }
 
-static void apply_hardware_actuation(int fan_relay, int door_servo_angle) {
+static void apply_hardware_actuation_ex(int fan_relay, int door_servo_angle, bool is_manual, bool force_servo = false) {
     int prev_fan = g_state.fan_relay;
     g_state.fan_relay = fan_relay ? 1 : 0;
+    if (is_manual) {
+        g_fan_auto_latched = false;
+        g_clear_fault_pending = false;
+    }
 #if !defined(NODE_ROLE_YOLOBIT_VIB)
     digitalWrite(FAN_RELAY_PIN, g_state.fan_relay ? HIGH : LOW);
     digitalWrite(LED_PIN, g_state.fan_relay ? HIGH : LOW);
-    if (g_state.fan_relay != prev_fan && door_servo_angle != g_last_servo_written) {
+    if (g_state.fan_relay != prev_fan && (is_manual || force_servo || door_servo_angle != g_last_servo_written)) {
         delay(60);
     }
-    set_servo_angle(door_servo_angle);
+    set_servo_angle(door_servo_angle, is_manual || force_servo);
 #endif
+}
+
+static void apply_hardware_actuation(int fan_relay, int door_servo_angle) {
+    apply_hardware_actuation_ex(fan_relay, door_servo_angle, true);
 }
 
 static float compute_dew_point_c(float temp_c, float humidity_pct) {
@@ -292,12 +321,14 @@ static void poll_yolobit_buttons() {
     if (digitalRead(YOLOBIT_BTN_A_PIN) == LOW) {
         if (!g_yolobit_fault_injected) {
             g_yolobit_fault_injected = true;
+            g_yolobit_force_tx = true;
             Serial.println("[NODE_COMPRESSOR (Yolo:Bit)] Button A Pressed -> INJECTING COMPRESSOR VIBRATION FAULT (vib_rms = 0.58 g)!");
         }
     }
     if (digitalRead(YOLOBIT_BTN_B_PIN) == LOW) {
         if (g_yolobit_fault_injected) {
             g_yolobit_fault_injected = false;
+            g_yolobit_force_tx = true;
             Serial.println("[NODE_COMPRESSOR (Yolo:Bit)] Button B Pressed -> RESETTING COMPRESSOR VIBRATION TO HARDWARE STATE.");
         }
     }
@@ -351,12 +382,16 @@ static float read_yolobit_imu_vib_rms() {
 }
 #endif
 
-static void read_node_sensors(uint32_t now_ms) {
+static void read_node_sensors(uint32_t now_ms, bool allow_local_dht = true) {
 #if defined(NODE_ROLE_YOLOBIT_VIB)
+    (void)now_ms;
+    (void)allow_local_dht;
     g_state.compressor_vib_rms = read_yolobit_imu_vib_rms();
     g_state.temp_c = COLDROOM_BASELINE_TEMP_C;
     g_state.humidity_pct = 80.0f;
 #elif defined(NODE_ROLE_CHAMBER)
+    (void)now_ms;
+    (void)allow_local_dht;
     read_calibrated_dht20();
     g_state.temp_c = glob_temperature;
     g_state.humidity_pct = glob_humidity;
@@ -389,7 +424,8 @@ static void read_node_sensors(uint32_t now_ms) {
         g_state.demo_calib_active = (fabsf(ch_pkt.temp_offset_c) > 0.01f) ? 1 : 0;
         glob_temperature = g_state.temp_c;
         glob_humidity = g_state.humidity_pct;
-    } else {
+    } else if (allow_local_dht || g_last_local_dht_ms == 0 || (now_ms - g_last_local_dht_ms >= TELEMETRY_INTERVAL_MS)) {
+        g_last_local_dht_ms = now_ms;
         read_calibrated_dht20();
         g_state.temp_c = glob_temperature;
         g_state.humidity_pct = glob_humidity;
@@ -435,44 +471,68 @@ static void read_node_sensors(uint32_t now_ms) {
 
 static void update_lcd_and_neopixel() {
 #if defined(NODE_ROLE_YOLOBIT_VIB)
-    uint32_t col = g_yolobit_fault_injected
-        ? strip.Color(255, 0, 0)
-        : strip.Color(0, 180, 0);
-    for (int i = 0; i < YOLOBIT_LED_COUNT; ++i) {
-        strip.setPixelColor(i, col);
+    int neo_code = g_yolobit_fault_injected ? 3 : 0;
+    if (neo_code != g_prev_neo_code) {
+        g_prev_neo_code = neo_code;
+        uint32_t col = g_yolobit_fault_injected
+            ? strip.Color(255, 0, 0)
+            : strip.Color(0, 180, 0);
+        for (int i = 0; i < YOLOBIT_LED_COUNT; ++i) {
+            strip.setPixelColor(i, col);
+        }
+        strip.show();
     }
-    strip.show();
 #else
     #if defined(NODE_ROLE_DOOR)
-    lcd.setCursor(0, 0);
+    char raw0[17];
     char row0[17];
-    snprintf(row0, sizeof(row0), "T:%.1fC RH:%.0f%%  ", g_state.temp_c, g_state.humidity_pct);
-    lcd.print(row0);
+    snprintf(raw0, sizeof(raw0), "T:%.1fC RH:%.0f%%", g_state.temp_c, g_state.humidity_pct);
+    snprintf(row0, sizeof(row0), "%-16.16s", raw0);
 
-    lcd.setCursor(0, 1);
-    const char* short_status = "OK:NORMAL       ";
+    char row1[17];
     if (g_state.tinyml_code == -1) {
-        short_status = "ERR:SENSOR FAULT";
+        snprintf(row1, sizeof(row1), "%-16.16s", "ERR:SENSOR FAULT");
     } else if (g_state.tinyml_code == 1) {
-        short_status = "LOAD:CARGO      ";
+        snprintf(row1, sizeof(row1), "%-16.16s", "LOAD:CARGO");
     } else if (g_state.tinyml_code == 2) {
-        short_status = "ALM:DOOR AJAR!  ";
+        snprintf(row1, sizeof(row1), "%-16.16s", "ALM:DOOR AJAR!");
     } else if (g_state.tinyml_code == 3) {
-        short_status = "ALM:COMP FAULT! ";
+        snprintf(row1, sizeof(row1), "%-16.16s", "ALM:COMP FAULT!");
+    } else if (g_door_is_open && g_state.door_dist_cm > 10.0f) {
+        unsigned long open_sec = static_cast<unsigned long>(g_door_open_ms / 1000UL);
+        unsigned long ajar_sec = static_cast<unsigned long>(DOOR_AJAR_TIMEOUT_MS / 1000UL);
+        snprintf(row1, sizeof(row1), "OPEN:%2lus / %2lus  ", open_sec, ajar_sec);
+    } else {
+        snprintf(row1, sizeof(row1), "%-16.16s", "OK:NORMAL");
     }
-    lcd.print(short_status);
+
+    if (strcmp(row0, g_prev_lcd_row0) != 0) {
+        strncpy(g_prev_lcd_row0, row0, sizeof(g_prev_lcd_row0));
+        g_prev_lcd_row0[16] = '\0';
+        lcd.setCursor(0, 0);
+        lcd.print(row0);
+    }
+    if (strcmp(row1, g_prev_lcd_row1) != 0) {
+        strncpy(g_prev_lcd_row1, row1, sizeof(g_prev_lcd_row1));
+        g_prev_lcd_row1[16] = '\0';
+        lcd.setCursor(0, 1);
+        lcd.print(row1);
+    }
     #endif
 
-    if (g_state.tinyml_code == -1) {
-        strip.setPixelColor(0, strip.Color(160, 0, 255)); // purple = sensor fault
-    } else if (g_state.tinyml_code == 0) {
-        strip.setPixelColor(0, strip.Color(0, 255, 0));
-    } else if (g_state.tinyml_code == 1) {
-        strip.setPixelColor(0, strip.Color(255, 180, 0));
-    } else {
-        strip.setPixelColor(0, strip.Color(255, 0, 0));
+    if (g_state.tinyml_code != g_prev_neo_code) {
+        g_prev_neo_code = g_state.tinyml_code;
+        if (g_state.tinyml_code == -1) {
+            strip.setPixelColor(0, strip.Color(160, 0, 255)); // purple = sensor fault
+        } else if (g_state.tinyml_code == 0) {
+            strip.setPixelColor(0, strip.Color(0, 255, 0));
+        } else if (g_state.tinyml_code == 1) {
+            strip.setPixelColor(0, strip.Color(255, 180, 0));
+        } else {
+            strip.setPixelColor(0, strip.Color(255, 0, 0));
+        }
+        strip.show();
     }
-    strip.show();
 #endif
 }
 
@@ -487,11 +547,40 @@ static void process_serial_rpc_command(const String& line) {
         Serial.printf("{\"rpc_ack\":\"setFanRelay\",\"fan_relay\":%d,\"status\":\"OK\"}\n", g_state.fan_relay);
     } else if (line.indexOf("setDoorServo") >= 0) {
         int param_val = parse_json_int_or_bool(line, "\"params\"", 0, 90);
-        apply_hardware_actuation(g_state.fan_relay, param_val);
+        if (param_val == 1) {
+            param_val = 90;
+        }
+        apply_hardware_actuation_ex(g_state.fan_relay, param_val, true);
         Serial.printf("{\"rpc_ack\":\"setDoorServo\",\"door_servo_angle\":%d,\"status\":\"OK\"}\n", g_state.door_servo_angle);
     } else if (line.indexOf("triggerOTA") >= 0) {
         Serial.println("{\"rpc_ack\":\"triggerOTA\",\"status\":\"CHECKING\"}");
-        trigger_coreiot_ota_update();
+        Serial.flush();
+        delay(50);
+        // Shed peripheral load (LCD backlight, LEDs, fan, servo) during OTA flash write to prevent USB power dip
+        digitalWrite(FAN_RELAY_PIN, LOW);
+        digitalWrite(LED_PIN, LOW);
+        #if ESP_ARDUINO_VERSION_MAJOR >= 3
+        ledcWrite(DOOR_SERVO_PIN, 0);
+        #else
+        ledcWrite(0, 0);
+        #endif
+        strip.clear();
+        strip.show();
+        #if defined(NODE_ROLE_DOOR)
+        lcd.setCursor(0, 0);
+        lcd.print("OTA Updating... ");
+        lcd.setCursor(0, 1);
+        lcd.print("Downloading bin ");
+        delay(200);
+        lcd.noBacklight();
+        #endif
+        bool ota_ok = trigger_coreiot_ota_update();
+        #if defined(NODE_ROLE_DOOR)
+        if (!ota_ok) {
+            lcd.backlight();
+            reset_lcd_cache();
+        }
+        #endif
     }
 }
 
@@ -572,6 +661,7 @@ void setup() {
     digitalWrite(LED_PIN, LOW);
 
     log_ota_boot_status();
+    g_last_fast_poll_ms = millis();
     Serial.println("[NODE_DOOR] door bridge & actuator ready");
     #else
     // chamber node locks to channel 1 for esp-now
@@ -585,6 +675,120 @@ void setup() {
 #endif
 }
 
+#if defined(NODE_ROLE_DOOR)
+static void evaluate_door_edge_state(uint32_t now_ms, bool allow_local_dht) {
+    read_node_sensors(now_ms, allow_local_dht);
+    g_state.espnow_loss_pct = get_espnow_packet_loss_pct();
+
+    static int s_last_edge_tinyml_code = -99;
+    static bool s_door_mitigated = false;
+
+    if (g_state.dht20_ok == 0 || g_state.ultrasonic_ok == 0 || g_state.door_dist_cm < 0.0f) {
+        g_door_is_open = false;
+        g_door_open_ms = 0;
+        s_door_mitigated = false;
+        s_last_edge_tinyml_code = -1;
+        g_state.tinyml_code = -1;
+        g_state.tinyml_label = "SENSOR_FAULT";
+        g_state.tinyml_100x_us = 0;
+        g_state.tinyml_infer_us = 0.0f;
+    } else {
+        if (g_state.door_dist_cm > 10.0f) {
+            if (!g_door_is_open) {
+                g_door_is_open = true;
+                g_door_open_start_ms = now_ms;
+                g_door_open_ms = 0;
+                s_door_mitigated = false;
+                // Swing door servo to 90 deg on closed->open edge so physical open & auto-close are always visible
+                if (g_state.door_servo_angle != 90) {
+                    apply_hardware_actuation_ex(g_state.fan_relay, 90, false, true);
+                }
+            } else {
+                g_door_open_ms = now_ms - g_door_open_start_ms;
+            }
+        } else {
+            if (g_door_is_open) {
+                g_door_is_open = false;
+                g_door_open_ms = 0;
+                s_door_mitigated = false;
+                // Return door servo to 0 deg when physical door closes
+                if (g_state.door_servo_angle != 0) {
+                    apply_hardware_actuation_ex(g_state.fan_relay, 0, false, true);
+                }
+            } else {
+                g_door_open_ms = 0;
+            }
+        }
+
+        uint32_t total_100x_us = 0;
+        g_state.tinyml_code = run_tinyml_inference(
+            g_state.temp_c,
+            g_state.humidity_pct,
+            g_state.door_dist_cm,
+            g_state.light_lux,
+            g_state.pir_motion,
+            g_state.compressor_vib_rms,
+            &total_100x_us
+        );
+        // Physical consistency guardrails (aligned with Gateway AI for all 4 classes)
+        if (g_state.compressor_vib_rms >= 0.38f || g_state.fault_injected == 1 ||
+            (g_state.door_dist_cm <= 10.0f && g_state.temp_c >= 8.0f)) {
+            g_state.tinyml_code = 3;
+        } else if (g_state.door_dist_cm > 10.0f) {
+            if ((g_door_open_ms >= DOOR_AJAR_TIMEOUT_MS && g_state.pir_motion == 0) ||
+                g_door_open_ms >= DOOR_MAX_LOADING_TIMEOUT_MS) {
+                g_state.tinyml_code = 2;
+            } else if (g_state.pir_motion == 1) {
+                g_state.tinyml_code = 1;
+            } else {
+                g_state.tinyml_code = 0;
+            }
+        } else {
+            if (g_state.tinyml_code == 1 || g_state.tinyml_code == 2) {
+                g_state.tinyml_code = 0;
+            }
+            if (g_state.tinyml_code == 3 && g_state.compressor_vib_rms < 0.32f &&
+                g_state.fault_injected == 0 && g_state.temp_c < 7.5f) {
+                g_state.tinyml_code = 0;
+            }
+        }
+        g_state.tinyml_label = get_tinyml_label(g_state.tinyml_code);
+        g_state.tinyml_100x_us = total_100x_us;
+        g_state.tinyml_infer_us = static_cast<float>(total_100x_us) / 100.0f;
+
+        // Auto mitigation
+        if (g_door_open_ms < DOOR_AJAR_TIMEOUT_MS) {
+            s_door_mitigated = false;
+        }
+        if (((g_door_open_ms >= DOOR_AJAR_TIMEOUT_MS && g_state.pir_motion == 0) ||
+             g_door_open_ms >= DOOR_MAX_LOADING_TIMEOUT_MS) && !s_door_mitigated) {
+            apply_hardware_actuation_ex(g_state.fan_relay, 0, false, true);
+            s_door_mitigated = true;
+        }
+        if (g_state.tinyml_code == 3) {
+            g_clear_fault_pending = false;
+            if (s_last_edge_tinyml_code != 3) {
+                apply_hardware_actuation_ex(1, g_state.door_servo_angle, false);
+                g_fan_auto_latched = true;
+            }
+        } else if (g_fan_auto_latched) {
+            if (!g_clear_fault_pending) {
+                g_clear_fault_pending = true;
+                g_clear_fault_start_ms = now_ms;
+            } else if (now_ms - g_clear_fault_start_ms >= 3500UL) {
+                // Require ~3.5s continuous non-fault state before auto fan-off to avoid relay chatter
+                apply_hardware_actuation_ex(0, g_state.door_servo_angle, false);
+                g_fan_auto_latched = false;
+                g_clear_fault_pending = false;
+            }
+        }
+        s_last_edge_tinyml_code = g_state.tinyml_code;
+    }
+
+    update_lcd_and_neopixel();
+}
+#endif
+
 void loop() {
 #if defined(NODE_ROLE_YOLOBIT_VIB)
     poll_yolobit_buttons();
@@ -595,26 +799,34 @@ void loop() {
 
     uint32_t now_ms = millis();
     poll_servo_idle(now_ms);
-    if (now_ms - g_last_telemetry_ms >= TELEMETRY_INTERVAL_MS) {
-        g_last_telemetry_ms = now_ms;
-        g_state.seq++;
-
-        read_node_sensors(now_ms);
 
 #if defined(NODE_ROLE_YOLOBIT_VIB)
-        send_espnow_star_packet(
-            ESPNOW_NODE_YOLOBIT_VIB,
-            g_state.seq,
-            g_state.temp_c,
-            g_state.temp_c,
-            0.0f,
-            g_state.humidity_pct,
-            0.0f,
-            g_state.compressor_vib_rms,
-            0.0f,
-            static_cast<uint8_t>(g_state.imu_hw_ok),
-            static_cast<uint8_t>(g_state.fault_injected)
-        );
+    if (g_yolobit_force_tx || (now_ms - g_last_telemetry_ms >= TELEMETRY_INTERVAL_MS)) {
+        bool is_event = g_yolobit_force_tx;
+        g_yolobit_force_tx = false;
+        g_last_telemetry_ms = now_ms;
+
+        read_node_sensors(now_ms);
+        int sends = is_event ? 2 : 1;
+        for (int i = 0; i < sends; ++i) {
+            g_state.seq++;
+            send_espnow_star_packet(
+                ESPNOW_NODE_YOLOBIT_VIB,
+                g_state.seq,
+                g_state.temp_c,
+                g_state.temp_c,
+                0.0f,
+                g_state.humidity_pct,
+                0.0f,
+                g_state.compressor_vib_rms,
+                0.0f,
+                static_cast<uint8_t>(g_state.imu_hw_ok),
+                static_cast<uint8_t>(g_state.fault_injected)
+            );
+            if (i + 1 < sends) {
+                delay(40);
+            }
+        }
         update_lcd_and_neopixel();
         Serial.printf(
             "{\"node_id\":\"%s\",\"role\":\"%s\",\"seq\":%lu,"
@@ -626,8 +838,14 @@ void loop() {
             g_state.imu_hw_ok,
             g_state.fault_injected
         );
+    }
 
 #elif defined(NODE_ROLE_CHAMBER)
+    if (now_ms - g_last_telemetry_ms >= TELEMETRY_INTERVAL_MS) {
+        g_last_telemetry_ms = now_ms;
+        g_state.seq++;
+
+        read_node_sensors(now_ms);
         if (g_state.dht20_ok == 0) {
             g_state.tinyml_code = -1;
             g_state.tinyml_label = "SENSOR_FAULT";
@@ -686,56 +904,22 @@ void loop() {
             static_cast<unsigned long>(g_state.tinyml_100x_us),
             g_state.tinyml_infer_us
         );
+    }
 
 #else
-        // Door bridge node
-        g_state.espnow_loss_pct = get_espnow_packet_loss_pct();
+    // Door bridge node: fast 250ms UI/LCD refresh + instant ESP-NOW wakeup; 2s serial telemetry cadence
+    bool has_new_espnow = consume_espnow_new_pkt();
+    bool telemetry_due = (now_ms - g_last_telemetry_ms >= TELEMETRY_INTERVAL_MS);
+    bool fast_due = has_new_espnow || (now_ms - g_last_fast_poll_ms >= FAST_UI_POLL_MS);
 
-        static int s_last_edge_tinyml_code = 0;
-        static bool s_door_mitigated = false;
+    if (telemetry_due || fast_due) {
+        g_last_fast_poll_ms = now_ms;
+        evaluate_door_edge_state(now_ms, telemetry_due);
+    }
 
-        if (g_state.dht20_ok == 0 || g_state.ultrasonic_ok == 0 || g_state.door_dist_cm < 0.0f) {
-            g_door_open_ticks = 0;
-            g_state.tinyml_code = -1;
-            g_state.tinyml_label = "SENSOR_FAULT";
-            g_state.tinyml_100x_us = 0;
-            g_state.tinyml_infer_us = 0.0f;
-        } else {
-            if (g_state.door_dist_cm > 10.0f) {
-                g_door_open_ticks++;
-            } else {
-                g_door_open_ticks = 0;
-            }
-
-            uint32_t total_100x_us = 0;
-            g_state.tinyml_code = run_tinyml_inference(
-                g_state.temp_c,
-                g_state.humidity_pct,
-                g_state.door_dist_cm,
-                g_state.light_lux,
-                g_state.pir_motion,
-                g_state.compressor_vib_rms,
-                &total_100x_us
-            );
-            g_state.tinyml_label = get_tinyml_label(g_state.tinyml_code);
-            g_state.tinyml_100x_us = total_100x_us;
-            g_state.tinyml_infer_us = static_cast<float>(total_100x_us) / 100.0f;
-
-            // Auto mitigation
-            if (g_door_open_ticks < 15) {
-                s_door_mitigated = false;
-            }
-            if (g_door_open_ticks >= 15 && g_state.pir_motion == 0 && !s_door_mitigated) {
-                apply_hardware_actuation(g_state.fan_relay, 0);
-                s_door_mitigated = true;
-            }
-            if (g_state.tinyml_code == 3 && s_last_edge_tinyml_code != 3) {
-                apply_hardware_actuation(1, g_state.door_servo_angle);
-            }
-            s_last_edge_tinyml_code = g_state.tinyml_code;
-        }
-
-        update_lcd_and_neopixel();
+    if (telemetry_due) {
+        g_last_telemetry_ms = now_ms;
+        g_state.seq++;
 
         Serial.printf(
             "{\"node_id\":\"%s\",\"role\":\"%s\",\"seq\":%lu,\"temp_c\":%.2f,\"raw_temp_c\":%.2f,\"temp_offset_c\":%.2f,"
@@ -775,7 +959,7 @@ void loop() {
             FIRMWARE_TITLE,
             FIRMWARE_VERSION
         );
-#endif
     }
-    delay(10);
+#endif
+    delay(2);
 }

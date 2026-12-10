@@ -408,7 +408,7 @@ def run_real_hardware_measurement(gateway, root_dir: str, num_trials: int = 50) 
         },
         {
             "Metric": "ESP-NOW Active Peer Reception Rate (%) [NODE_CHAMBER / NODE_COMPRESSOR]",
-            "Mean": f"Ch: {ch_peer_rate}% | Vib: {vib_peer_rate}%",
+            "Mean": f"Ch: {ch_peer_rate}% / Vib: {vib_peer_rate}%",
             "Min": min(ch_peer_rate, vib_peer_rate),
             "Max": max(ch_peer_rate, vib_peer_rate),
             "Target": "100.0 % (3-Node Star Active)",

@@ -91,6 +91,14 @@ ALLOWED_RPC_METHODS = {"setFanRelay", "setDoorServo", "triggerOTA"}
 
 
 def _normalize_rpc_param(method: str, params) -> int:
+    if isinstance(params, dict):
+        for key in ("value", "state", "enabled", "angle", "params"):
+            if key in params:
+                params = params[key]
+                break
+        else:
+            params = 0
+
     if isinstance(params, bool):
         if method == "setDoorServo":
             return 90 if params else 0
@@ -99,7 +107,7 @@ def _normalize_rpc_param(method: str, params) -> int:
         s = params.strip().lower()
         if s in ("true", "on", "open"):
             return 90 if method == "setDoorServo" else 1
-        if s in ("false", "off", "close", "closed"):
+        if s in ("false", "off", "close", "closed", ""):
             return 0
         try:
             val = int(float(s))
@@ -112,6 +120,8 @@ def _normalize_rpc_param(method: str, params) -> int:
             return 0
 
     if method == "setDoorServo":
+        if val == 1:
+            return 90
         return max(0, min(180, val))
     return 1 if val else 0
 
@@ -134,6 +144,8 @@ class LocalIoTGateway:
             enable_safety_guardrail=bool(ai_cfg.get("enable_safety_guardrail", True)),
             critical_temp_threshold_c=float(ai_cfg.get("critical_temp_threshold_c", 8.0)),
             door_open_cm_threshold=float(ai_cfg.get("door_open_cm_threshold", 10.0)),
+            door_ajar_sec=float(ai_cfg.get("door_ajar_sec", 15.0)),
+            door_max_loading_sec=float(ai_cfg.get("door_max_loading_sec", 30.0)),
             slope_warning_deg_min=float(ai_cfg.get("slope_warning_deg_min", 0.35)),
         )
         self.simulator = ColdChainSimulator()
@@ -162,7 +174,7 @@ class LocalIoTGateway:
         try:
             self.mqtt_client = mqtt.Client(
                 mqtt.CallbackAPIVersion.VERSION2,
-                client_id="COLDCHAIN_EDGE_GATEWAY",
+                client_id=f"COLDCHAIN_EDGE_GATEWAY_{os.getpid()}",
             )
             self.mqtt_client.username_pw_set(token)
             self.mqtt_client.on_connect = self._on_mqtt_connect
@@ -177,6 +189,7 @@ class LocalIoTGateway:
     def _on_mqtt_connect(self, client, userdata, flags, reason_code, properties):
         if reason_code == 0:
             self.mqtt_connected = True
+            self.last_cloud_pub_ts = 0.0
             print("[Gateway] Connected to CoreIOT (app.coreiot.io)")
             client.subscribe("v1/devices/me/rpc/request/+")
             client.subscribe("v1/gateway/rpc")
@@ -189,6 +202,31 @@ class LocalIoTGateway:
         self.mqtt_connected = False
         print(f"[Gateway] Disconnected from CoreIOT (reason={reason_code})")
 
+    def _dispatch_coreiot_rpc(self, method: str, params):
+        """Handle CoreIOT RPC query/control methods uniformly for device and gateway topics."""
+        norm_method = method.strip()
+        norm_lower = norm_method.lower()
+        if norm_lower in ("getstatefan", "getfan", "getfanrelay"):
+            return bool(self.device_fan_relay)
+        if norm_lower in ("getstatedoor", "getdoor", "getdoorservo", "getservo"):
+            return bool(self.device_door_servo_angle > 0)
+
+        alias_map = {
+            "setfanrelay": "setFanRelay",
+            "setstatefan": "setFanRelay",
+            "setfan": "setFanRelay",
+            "setdoorservo": "setDoorServo",
+            "setstatedoor": "setDoorServo",
+            "setdoor": "setDoorServo",
+            "setservo": "setDoorServo",
+            "triggerota": "triggerOTA",
+        }
+        mapped_method = alias_map.get(norm_lower, norm_method)
+        resp_data = self.send_rpc_to_device(mapped_method, params, deduplicate=False)
+        if resp_data.get("status") == "REJECTED_METHOD":
+            print(f"[CoreIOT RPC WARNING] Unsupported method {method!r} (expected setFanRelay / setDoorServo / triggerOTA)")
+        return resp_data
+
     def _on_mqtt_message(self, client, userdata, msg):
         try:
             payload = json.loads(msg.payload.decode("utf-8"))
@@ -199,40 +237,22 @@ class LocalIoTGateway:
             req_id = msg.topic.split("/")[-1]
             method = str(payload.get("method", ""))
             params = payload.get("params", 0)
-
-            if method == "getStateFAN":
-                client.publish(
-                    f"v1/devices/me/rpc/response/{req_id}",
-                    json.dumps(bool(self.device_fan_relay)),
-                )
-                return
-            elif method == "getStateDOOR":
-                client.publish(
-                    f"v1/devices/me/rpc/response/{req_id}",
-                    json.dumps(bool(self.device_door_servo_angle > 0)),
-                )
-                return
-
-            result = self.send_rpc_to_device(method, params, deduplicate=True)
-            client.publish(f"v1/devices/me/rpc/response/{req_id}", json.dumps(result))
+            print(f"[CoreIOT RPC RX] topic={msg.topic} method={method!r} params={params!r}")
+            resp_data = self._dispatch_coreiot_rpc(method, params)
+            client.publish(f"v1/devices/me/rpc/response/{req_id}", json.dumps(resp_data), qos=1)
         elif msg.topic == "v1/gateway/rpc":
             dev_name = payload.get("device", self.cfg["coreiot"].get("device_name", "COLD_ROOM_01"))
             data = payload.get("data", {})
             req_id = data.get("id")
             method = str(data.get("method", ""))
             params = data.get("params", 0)
-
-            if method == "getStateFAN":
-                resp_data = bool(self.device_fan_relay)
-            elif method == "getStateDOOR":
-                resp_data = bool(self.device_door_servo_angle > 0)
-            else:
-                resp_data = self.send_rpc_to_device(method, params, deduplicate=True)
-
+            print(f"[CoreIOT RPC RX] topic=v1/gateway/rpc device={dev_name!r} method={method!r} params={params!r}")
+            resp_data = self._dispatch_coreiot_rpc(method, params)
             if req_id is not None:
                 client.publish(
                     "v1/gateway/rpc",
                     json.dumps({"device": dev_name, "id": req_id, "data": resp_data}),
+                    qos=1,
                 )
 
     def send_rpc_to_device(self, method: str, params, deduplicate: bool = False) -> dict:
@@ -279,9 +299,10 @@ class LocalIoTGateway:
             publish_mode = str(self.cfg["coreiot"].get("publish_mode", "gateway")).lower()
             dev_name = str(self.cfg["coreiot"].get("device_name", "COLD_ROOM_01"))
             if publish_mode in ("device", "both"):
-                self.mqtt_client.publish("v1/devices/me/attributes", json.dumps(attr_values))
+                self.mqtt_client.publish("v1/devices/me/attributes", json.dumps(attr_values), qos=1)
             if publish_mode in ("gateway", "both"):
-                self.mqtt_client.publish("v1/gateway/attributes", json.dumps({dev_name: attr_values}))
+                self.mqtt_client.publish("v1/gateway/attributes", json.dumps({dev_name: attr_values}), qos=1)
+            self.last_cloud_pub_ts = 0.0
         print(f"[Gateway RPC] Dispatched -> {cmd_obj} ({delivery_status})")
         return {"method": method, "params": norm_param, "status": delivery_status}
 
@@ -365,10 +386,11 @@ class LocalIoTGateway:
         if (not state_changed) and (now - self.last_cloud_pub_ts) < required_interval:
             return
 
-        self.last_cloud_pub_ts = now
-        self.last_published_status_code = status_code
         if not (self.mqtt_client and self.mqtt_connected):
             return
+
+        self.last_cloud_pub_ts = now
+        self.last_published_status_code = status_code
 
         # Sync firmware attributes
         fw_ver = str(enriched_pkt.get("fw_version", "")).strip()
@@ -387,25 +409,25 @@ class LocalIoTGateway:
                 self.mqtt_client.publish("v1/gateway/attributes", json.dumps({d_name: fw_attrs}), qos=1)
 
         # Use window averages during sensor fault
-        safe_temp = enriched_pkt["temp_mean"] if status_code == -1 else enriched_pkt["temp_c"]
-        safe_hum = enriched_pkt["humidity_mean"] if status_code == -1 else enriched_pkt["humidity_pct"]
+        safe_temp = enriched_pkt.get("temp_mean", 0.0) if status_code == -1 else enriched_pkt.get("temp_c", 0.0)
+        safe_hum = enriched_pkt.get("humidity_mean", 0.0) if status_code == -1 else enriched_pkt.get("humidity_pct", 0.0)
 
         telemetry_payload = {
             "source_node": enriched_pkt.get("node_id", "NODE_DOOR"),
             "temperature": safe_temp,
             "humidity": safe_hum,
-            "dew_point_c": enriched_pkt["dew_point_c"],
-            "temp_slope_deg_min": enriched_pkt["temp_slope_deg_min"],
-            "door_dist_cm": max(0.0, float(enriched_pkt["door_dist_cm"])),
-            "door_open_sec": enriched_pkt["door_open_sec"],
-            "light_lux": enriched_pkt["light_lux"],
-            "pir_motion": enriched_pkt["pir_motion"],
-            "compressor_vib_rms": enriched_pkt["compressor_vib_rms"],
+            "dew_point_c": enriched_pkt.get("dew_point_c", 0.0),
+            "temp_slope_deg_min": enriched_pkt.get("temp_slope_deg_min", 0.0),
+            "door_dist_cm": max(0.0, float(enriched_pkt.get("door_dist_cm", 0.0))),
+            "door_open_sec": enriched_pkt.get("door_open_sec", 0.0),
+            "light_lux": enriched_pkt.get("light_lux", 0.0),
+            "pir_motion": enriched_pkt.get("pir_motion", 0),
+            "compressor_vib_rms": enriched_pkt.get("compressor_vib_rms", 0.0),
             "rf_pred_code": enriched_pkt.get("rf_pred_code", status_code),
             "ai_status_code": status_code,
-            "ai_diagnosis": enriched_pkt["ai_diagnosis"],
+            "ai_diagnosis": enriched_pkt.get("ai_diagnosis", "NORMAL_OPERATION"),
             "sensor_fault_reason": enriched_pkt.get("sensor_fault_reason", "NONE"),
-            "ettt_min": enriched_pkt["ettt_min"],
+            "ettt_min": enriched_pkt.get("ettt_min", -1.0),
             "fan_relay": self.device_fan_relay,
             "door_servo_angle": self.device_door_servo_angle,
         }
@@ -430,6 +452,7 @@ class LocalIoTGateway:
         if "door_servo_angle" in raw_pkt:
             self.device_door_servo_angle = int(raw_pkt["door_servo_angle"])
 
+        prev_status_code = self.db.last_status_code
         enriched = self.ai_engine.analyze_packet(raw_pkt)
         event = self.db.record_telemetry(enriched)
         self.latest_packet = enriched
@@ -442,6 +465,8 @@ class LocalIoTGateway:
             elif event["status_code"] == 3 and self.device_fan_relay != 1:
                 self.send_rpc_to_device("setFanRelay", 1, deduplicate=True)
             self.send_telegram_alert(event, enriched)
+        elif self.simulate and prev_status_code == 3 and int(enriched.get("ai_status_code", 0)) != 3 and self.device_fan_relay == 1:
+            self.send_rpc_to_device("setFanRelay", 0, deduplicate=True)
 
         self.publish_to_coreiot(enriched)
 
@@ -471,7 +496,9 @@ class LocalIoTGateway:
             else:
                 try:
                     raw_line = self.serial_conn.readline().decode("utf-8", errors="ignore").strip()
-                    if raw_line.startswith("{") and raw_line.endswith("}"):
+                    if raw_line.startswith("[OTA]") or "Brownout" in raw_line or "Guru Meditation" in raw_line or "rst:" in raw_line:
+                        print(f"[NODE_DOOR] {raw_line}")
+                    elif raw_line.startswith("{") and raw_line.endswith("}"):
                         pkt = json.loads(raw_line)
                         if "rpc_ack" in pkt:
                             self.last_rpc_ack = pkt
