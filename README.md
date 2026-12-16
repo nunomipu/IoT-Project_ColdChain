@@ -18,11 +18,9 @@ According to the **UNEP Food Waste Index Report (2024)** [1] (**1.05 billion ton
 
 Traditional cold rooms rely on reactive static thresholds ($T > 8.0^\circ\text{C}$), alerting operators only after thermal inertia has compromised cargo. Recent hierarchical TinyML predictive-maintenance studies [4], [5], [6] show that combining lightweight on-device classifiers with gateway-level multi-feature models improves anomaly detection under constrained MCU budgets. This project implements a **3-Node Distributed Star Topology** over ESP-NOW [7] combined with a **Dual-AI (On-Device TinyML + Edge-Gateway Random Forest)** pipeline:
 
-1. **`NODE_CHAMBER` — Chamber Sensing Node (`[env:node_chamber]` / `[env:node_chamber_real_cooler]` — YoloUNO #1 Inside Cold Chamber):**
+1. **`NODE_CHAMBER` — Chamber Sensing Node (`[env:node_chamber]` — YoloUNO #1 Inside Cold Chamber):**
    - Reads I2C **DHT20** temperature/humidity (`GPIO 11/12`), **Light Sensor** (`GPIO 1`), and **Condensation/Moisture Sensor** (`GPIO 3`).
-   - Supports two interchangeable firmware build profiles on the **same YoloUNO #1 board** (total hardware stays **3 physical boards**):
-     - **Benchtop Lab Auto-Calibration (`[env:node_chamber]`, `ENABLE_BENCHTOP_CALIBRATION=1`):** maps ambient classroom temperature ($\approx 26^\circ\text{C}–31^\circ\text{C}$) at boot to a **$3.0^\circ\text{C}$ cold-room demo baseline** while preserving raw `raw_temp_c`, `temp_offset_c`, and `demo_calib_active=1` transparently in telemetry.
-     - **Real Cold-Box Mode (`[env:node_chamber_real_cooler]`, `ENABLE_BENCHTOP_CALIBRATION=0`):** disables offset subtraction completely (`temp_c == raw_temp_c`, `temp_offset_c = 0.00`, `demo_calib_active = 0`) for deployment inside a real $2.5^\circ\text{C}–4.0^\circ\text{C}$ insulated foam cooler with gel ice packs. `NODE_DOOR` automatically mirrors `demo_calib_active = 0` from the incoming ESP-NOW packet.
+   - Runs **Benchtop Lab Auto-Calibration (`[env:node_chamber]`, `ENABLE_BENCHTOP_CALIBRATION=1`):** all hardware tests map ambient lab temperature ($\approx 26^\circ\text{C}–31^\circ\text{C}$) at boot to a **$3.0^\circ\text{C}$ cold-room demo baseline** while preserving `raw_temp_c`, `temp_offset_c`, and `demo_calib_active=1` transparently in telemetry. *(An optional untested build flag `[env:node_chamber_real_cooler]` with `ENABLE_BENCHTOP_CALIBRATION=0` is kept in `platformio.ini` for future direct cooler deployment.)*
    - Runs **On-Device TinyML (`T04`)** local thermal/moisture pre-screening (`pir=0, vib=0` placeholders on this single-node stage) and transmits `node_type = 1` packets over **ESP-NOW (`T06`)** on Wi-Fi Channel 1 every 2 seconds.
 2. **`NODE_COMPRESSOR` — Compressor Vibration Node (OhStem Yolo:Bit S3 — MicroPython `tools/flash_yolobit_s3_com.py` or C++ `[env:node_vib_yolobit]`):**
    - Reads a 10-sample triaxial acceleration burst (`2 ms` spacing) from the onboard **LIS3DH (`0x19` / `0x18`)** on Yolo:Bit S3 (with fallback drivers for **MSA301 `0x26`** and **MPU6050 `0x68`** in C++), subtracts the burst mean magnitude (AC RMS to reject static gravity/tilt), and computes mechanical vibration (`vib_rms`, stationary noise `~0.005–0.012 g`).
@@ -78,7 +76,7 @@ Traditional cold rooms rely on reactive static thresholds ($T > 8.0^\circ\text{C
 | Signal / Field | Provenance Category | Physical Source / Calculation | Validity / Transparency Flag |
 | :--- | :--- | :--- | :--- |
 | `raw_temp_c`, `humidity_pct` | **Real Hardware Sensor** | I2C `DHT20` on GPIO 11/12 (`NODE_CHAMBER` / `NODE_DOOR`) | `"dht20_ok": 1` (`0` -> `SENSOR_FAULT`) |
-| `temp_c`, `temp_offset_c` | **Real Physical Temp or Demo Calibration Offset** | `temp_c = raw_temp_c - temp_offset_c` (`Offset = 0.00 °C` in `[env:node_chamber_real_cooler]`; maps boot ambient to $3.0^\circ\text{C}$ in `[env:node_chamber]`) | `"demo_calib_active": 0` (Real Cooler) / `1` (Benchtop) |
+| `temp_c`, `temp_offset_c` | **Benchtop Calibration Offset** | `temp_c = raw_temp_c - temp_offset_c` (maps boot ambient to $3.0^\circ\text{C}$ in benchtop `[env:node_chamber]`; `0.00 °C` if optional `real_cooler` flag enabled) | `"demo_calib_active": 1` (Benchtop) / `0` |
 | `door_dist_cm` | **Real Hardware Sensor** | `HC-SR04 / Grove Ultrasonic` on D10-D9 GPIO 18/21 (`NODE_DOOR`; `>2500 us` wait = disconnected) | `"ultrasonic_ok": 1` (`0` -> `-1.0 cm`, `SENSOR_FAULT`) |
 | `pir_motion`, `light_lux`, `condensation_leak` | **Real Hardware Sensor** | Digital PIR (`GPIO 2`), Analog Light (`GPIO 1`), Moisture (`GPIO 3`), `INPUT_PULLDOWN` | Raw ADC mapping (`ENABLE_BENCHTOP_LIGHT_CLAMP=0`) |
 | `compressor_vib_rms` (Normal) | **Real Hardware Sensor** | 10-sample burst from I2C `LIS3DH (0x19)` on Yolo:Bit S3 (C++ fallback: `MSA301 0x26` / `MPU6050 0x68`) | `"imu_hw_ok": 1` (`vib_peer=1` & `imu_hw_ok=0` -> fault/degraded; `vib_peer=0` -> standalone mode) |
@@ -117,11 +115,9 @@ python -m venv .venv
 # 4. Probe hardware pins & flash all 3 physical boards (YoloUNO #1, Yolo:Bit S3, YoloUNO #2)
 & "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -d YoloUNO_PlatformIO -e pin_probe_yolouno -t upload -t monitor
 
-# 4a. Flash YoloUNO #1 (NODE_CHAMBER) — choose ONE profile for the same board:
-#     - Benchtop classroom demo (auto-offset to 3.0°C):
+# 4a. Flash YoloUNO #1 (NODE_CHAMBER — benchtop demo calibration used for all tests)
 & "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -d YoloUNO_PlatformIO -e node_chamber -t upload
-#     - OR Real cold-box / insulated cooler (raw DHT20 physical temp, Offset = 0.00°C):
-& "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -d YoloUNO_PlatformIO -e node_chamber_real_cooler -t upload
+#     Optional (untested future cooler deployment): -e node_chamber_real_cooler
 
 # 4b. Flash Yolo:Bit S3 (NODE_COMPRESSOR) & YoloUNO #2 (NODE_DOOR) — replace COMx with your PC's port
 .\.venv\Scripts\python YoloUNO_PlatformIO\tools\flash_yolobit_s3_com.py COM10
