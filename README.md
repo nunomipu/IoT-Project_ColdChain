@@ -1,5 +1,15 @@
 # Proactive Cold-Chain Storage Monitoring & Compressor Predictive Maintenance using Edge-Gateway AI
 
+**Course:** Internet of Things (CO3037) — Class `CC01`, Group `CC01` (HCMUT, Semester 261)  
+**Demo Video (07:09):** [Watch Demo on Google Drive](https://drive.google.com/file/d/1B_r1SkeTcp5fGIBU4fkdbscZejJpSjKD/view?usp=sharing)  
+**Report:** Submitted alongside repository as `CC01_CC01_IoTReport.pdf`
+
+| No. | Full Name | Student ID | Assigned Tasks | Share |
+| :---: | :--- | :---: | :--- | :---: |
+| 1 | Nguyen Ngoc Minh Phuong | 2453046 | 3-Node ESP-NOW Star Firmware (`T04`, `T06`, `T07`), CoreIOT OTA Updater (`T14`), Hardware Integration, Live Benchmarking & PR Integration | 34% |
+| 2 | Tran Nguyen Tu | 2453388 | Dual-AI Pipeline & Gateway AI Engine (`T04`, `T09`), Data2Model Studio (`T05`), AI Evaluation Benchmarks & Report | 33% |
+| 3 | Huynh Luong Anh Tu | 2453380 | Local PC Edge Gateway & CoreIOT Sync (`T08`, `T15`), Local Dashboard & SQLite/CSV Event Logger (`T10`, `N06`), CoreIOT Dashboard, RuleChain & Telegram Alerts (`T11`, `T12`, `T13`) | 33% |
+
 ---
 
 ## 1. System Overview & 3-Node Star Architecture
@@ -23,7 +33,7 @@ Traditional cold rooms rely on reactive static thresholds ($T > 8.0^\circ\text{C
    - Transmits `node_type = 3` packets over **ESP-NOW (`T06`)** on Wi-Fi Channel 1 every 2 seconds.
 3. **`NODE_DOOR` — Door Bridge & Actuator Node (`[env:node_door]` — YoloUNO #2):**
    - Aggregates ESP-NOW packets from **`NODE_CHAMBER`** and **`NODE_COMPRESSOR`** using `portMUX_TYPE` critical sections, sequence-gap packet loss, and RSSI tracking (`T06`).
-   - Reads local **Ultrasonic Door Distance Sensor** (`Grove D10-D9: GPIO 18/21`, `INPUT_PULLDOWN` on ECHO to prevent floating pin false reads; distinguishes physical wire disconnection `-1.0 cm, ultrasonic_ok = 0` from wide-open doors `150.0 cm, ultrasonic_ok = 1`) and **PIR Motion Sensor** (`GPIO 2`), guards disconnected primary sensors locally (`ERR:SENSOR FAULT` on LCD + purple NeoPixel), and runs the **full 6-feature fused TinyML inference (`T04`)** plus **deterministic on-device edge mitigation** (`Door Servo = 0°` on `door_open >= 30s && pir_motion == 0`, `Fan Relay = ON` on compressor fault onset — works even at `3.0 °C` demo baseline or if the PC Gateway disconnects).
+   - Reads local **Ultrasonic Door Distance Sensor** (`Grove D10-D9: GPIO 18/21`, `INPUT_PULLDOWN` on ECHO to prevent floating pin false reads; distinguishes physical wire disconnection `-1.0 cm, ultrasonic_ok = 0` from wide-open doors `150.0 cm, ultrasonic_ok = 1`) and **PIR Motion Sensor** (`GPIO 2`), guards disconnected primary sensors locally (`ERR:SENSOR FAULT` on LCD + purple NeoPixel), updates the LCD/NeoPixel via a `250 ms` fast UI loop (`FAST_UI_POLL_MS`) with ESP-NOW wakeup and differential LCD caching, and runs the **full 6-feature fused TinyML inference (`T04`)** plus **deterministic on-device edge mitigation** (`Door Servo = 0°` on `door_open >= 15s && pir_motion == 0`, configurable via `DOOR_AJAR_TIMEOUT_MS`, or `30s` max with `pir_motion == 1`; `Fan Relay = ON` on compressor fault onset — works even at `3.0 °C` demo baseline or if the PC Gateway disconnects).
    - Hosts the **Channel-1 Locked SoftAP On-Device Web Server (`T07`)**, **CoreIOT HTTP/HTTPS OTA Firmware Updater with redirect support & Ch-1 ESP-NOW restore (`T14`)**, and streams merged JSON telemetry over USB Serial (`115200 bps`) to the PC Edge Gateway (`T08, T09, T15`).
 
 ---
@@ -32,30 +42,33 @@ Traditional cold rooms rely on reactive static thresholds ($T > 8.0^\circ\text{C
 
 > **Note on `T01`:** Although our firmware communicates with the I2C DHT20 and 16x2 LCD directly via `<Wire.h>`, `T01` in the course rubric specifically requires **Tasmota firmware**. Therefore, `T01` is excluded from the self-assessment table below.
 >
-> **Note on Pre-Hardware Synthetic Dataset Baseline (`T04, T05, T09`):** Because physical boards are currently being prepared for hardware capture, `ai/coldchain_dataset.csv` (`1,200` time-series samples across `40` episodes; stratified `80/20` episode split = `960` train samples / `32` episodes, `240` held-out test samples / `8` episodes) serves as a **synthetic stress-test baseline**:
-> - **TinyML Decision Tree (`T04`):** **`97.92%` (`235/240`, `effective_depth=3`, `leaves=5`, `min_samples_leaf=15`)** on held-out synthetic episodes (splits on `door_dist_cm <= 8.98 cm`, `vib_rms <= 0.32 g`, `temp_c <= 4.64 °C`, `pir_motion` — robust to high HCMC ambient humidity and classroom lighting).
-> - **Gateway Random Forest (`T09`):** **`98.33%` (`236/240`, 95% Wilson CI `[95.79%, 99.35%]`)** on held-out episode features, **`97.50%` (`234/240`) raw / `95.42%` (`229/240`) debounced ($N=3$)** in end-to-end runtime `GatewayAIEngine` replay.
-> - **Synthetic Monte Carlo Baselines:** Over `10.0` simulated hours (`18,000` stationary noisy steps around `3.00 °C`), `0` false alarms were observed (**95% statistical upper bound `<= 0.30 FA/hr`**), vs. `7.80 FA/hr` for a pure slope detector (`>= 0.35 °C/min`), while detecting `100%` of early mechanical bearing faults (`0.45 g` at `3.0 °C`) vs. `0%` for a static `T > 4.0 °C` rule, with **`+5.47 ± 0.09 min`** early-warning lead time at `+0.60 °C/min`. Real hardware test capture runs via **Data2Model Studio (`http://127.0.0.1:5000`)** and `python gateway/main.py --port COMx --measure-hardware 50`.
+> **Verified AI, Hardware & OTA Measurements (`T04–T15`, `N06`):**
+> - **Synthetic Training Baseline (`ai/coldchain_dataset.csv`):** `1,200` samples across `40` episodes (stratified `80/20` episode split: `32` train episodes / `960` rows, `8` held-out test episodes / `240` rows).
+>   - **TinyML Decision Tree (`T04`):** **`97.92%` (`235/240`, `depth=3`, `leaves=5`)** on held-out episodes.
+>   - **Gateway Random Forest (`T09`):** **`98.33%` (`236/240`, 95% Wilson CI `[95.79%, 99.35%]`)** on held-out episodes; **`97.50%` raw / `95.42%` (`229/240`) debounced ($N=3$)** in live replay.
+>   - **Synthetic Monte Carlo Baselines (`10.0` hours / `18,000` steps):** `0` stationary false alarms (**95% UB `<= 0.30 FA/hr`** vs. `7.80 FA/hr` for pure slope), `100%` early bearing fault detection (`0.45 g` at `3.0 °C`), `0.0%` cargo-loading false alarms, and **`+5.47 ± 0.09 min`** early-warning lead time at `+0.60 °C/min`.
+> - **Live 50-Trial Hardware Benchmark (`COM14`, `docs/benchmark_results/table_4_1_real_metrics.md`):** On-device TinyML **`0.34 µs`**, Gateway RF **`8.073 ms`**, AI + SQLite processing **`17.557 ms`**, USB Serial RPC ACK RTT **`3.179 ms`**, ESP-NOW RSSI **`-43.5 dBm`**, active peer reception **`98.0% / 100.0%`** (cumulative loss **`3.8%`** including startup).
+> - **Live CoreIOT OTA & SQLite Audit (`T14`, `N06`):** End-to-end CoreIOT OTA update (`v1.3.0 -> v1.3.1`, `node_door_v1.3.1.bin`, `1,249,184 bytes`) completed cleanly in **`129 s`** (`Reset=SW_REBOOT`, `80 MHz / 7 dBm` brownout protection); SQLite WAL (`gateway/coldchain_events.db`) recorded `4,954` telemetry rows and `486` anomaly events.
 
-| Code | Technology Element | Implementation File(s) | Status | Self-Assessed Target (Pending Live Hardware Evidence) |
+| Code | Technology Element | Implementation File(s) | Status | Pts |
 | :--- | :--- | :--- | :--- | :---: |
-| **T04** | Information inferred by AI (TinyML on device) | `YoloUNO_PlatformIO/include/tinyml_model.h` (`depth=3`, `5 leaves`, `97.92%`, `235/240`) | Code Implemented — Ready for Hardware Verification | 1.0 |
-| **T05** | Tooling for data collection, training & exporting TinyML | `ai/data2model_studio/app.py` (`http://127.0.0.1:5000`), `ai/train_tinyml.py` | Code Implemented — Ready for Hardware Verification | 1.0 |
-| **T06** | Wireless communication using ESP-NOW | `YoloUNO_PlatformIO/include/espnow_comm.h` (3-Node Star on Ch 1 + CRC + RSSI) | Code Implemented — Ready for Hardware Verification | 1.5 |
-| **T07** | On-device web server (local display & control) | `YoloUNO_PlatformIO/include/local_webserver.h` | Code Implemented — Ready for Hardware Verification | 1.0 |
-| **T08** | IoT Gateway on PC (aggregates data & distributes RPC) | `gateway/main.py` | Code Implemented — Ready for Hardware Verification | 1.0 |
-| **T09** | AI function running on local IoT Gateway | `gateway/ai_engine.py`, `ai/train_gateway_ai.py` (`95.42%` E2E debounced replay) | Code Implemented — Ready for Hardware Verification | 1.0 |
-| **T10** | Monitoring and control interface on local IoT Gateway | `gateway/web_dashboard.py` (`http://127.0.0.1:8000`) | Code Implemented — Ready for Hardware Verification | 1.0 |
-| **T11** | CoreIOT Templates, Dashboards & remote control | `coreiot/dashboard_template.json` | Code Implemented — Ready for Hardware Verification | 1.0 |
-| **T12** | Using RuleChain to develop smart features | `coreiot/rulechain_coldchain.json` (`Device Profile` -> `Message Type Switch`, `Created`-only alarm transitions + `SENSOR_FAULT` branch) | Code Implemented — Ready for Hardware Verification | 1.0 |
-| **T13** | Sending alert notifications when data exceeds threshold | `gateway/main.py` (Telegram Bot Thread) & `coreiot/rulechain_coldchain.json` | Code Implemented — Ready for Hardware Verification | 0.5 |
-| **T14** | OTA firmware updates for devices | `YoloUNO_PlatformIO/include/ota_updater.h` (`/api/v1/<TOKEN>/firmware?title=...&version=...`) | Code Implemented — Pending Live Flash Test | 2.0 |
-| **T15** | IoT Gateway on CoreIOT synchronized with local Gateway | `gateway/main.py` (`v1/gateway/telemetry`, `attributes`, bidirectional `rpc`) | Code Implemented — Ready for Hardware Verification | 2.0 |
-| **N06** | Custom-designed dashboard able to detect & record events | `gateway/database.py`, `gateway/web_dashboard.py` (SQLite + CSV Export) | Code Implemented — Ready for Hardware Verification | +1.0 (Bonus) |
+| **T04** | Information inferred by AI (TinyML on device) | `YoloUNO_PlatformIO/include/tinyml_model.h` (`0.34 µs` HW, `97.92%`) | Verified (Hardware + Demo `00:00–05:31`) | 1.0 |
+| **T05** | Tooling for data collection, training & exporting TinyML | `ai/data2model_studio/app.py` (`:5000`), `ai/train_tinyml.py` | Verified (Hardware + Demo `01:27–03:22`) | 1.0 |
+| **T06** | Wireless communication using ESP-NOW | `YoloUNO_PlatformIO/include/espnow_comm.h` (3-Node Ch-1 Star, CRC, RSSI) | Verified (Hardware + Demo `00:00–01:26, 05:00–05:31`) | 1.5 |
+| **T07** | On-device web server (local display & control) | `YoloUNO_PlatformIO/include/local_webserver.h` (`192.168.4.1`) | Verified (Hardware + Demo `05:34–05:57`) | 1.0 |
+| **T08** | IoT Gateway on PC (aggregates data & distributes RPC) | `gateway/main.py` (`3.179 ms` Serial RPC RTT) | Verified (Hardware + Demo `01:03–01:26, 06:24–06:41`) | 1.0 |
+| **T09** | AI function running on local IoT Gateway | `gateway/ai_engine.py`, `ai/train_gateway_ai.py` (`8.073 ms` HW, `+5.47 min` lead) | Verified (Hardware + Demo `01:03–01:26, 03:25–05:31`) | 1.0 |
+| **T10** | Monitoring and control interface on local IoT Gateway | `gateway/web_dashboard.py` (`http://localhost:8000`) | Verified (Hardware + Demo `01:03–01:26`) | 1.0 |
+| **T11** | CoreIOT Templates, Dashboards & remote control | `coreiot/dashboard_template.json` (11 widgets, RPC switches) | Verified (Cloud + Demo `06:15–06:41`) | 1.0 |
+| **T12** | Using RuleChain to develop smart features | `coreiot/rulechain_coldchain.json` (18 nodes, `Created`-only & `SENSOR_FAULT` branch) | Verified (Cloud + Demo `06:42–06:49`) | 1.0 |
+| **T13** | Sending alert notifications when data exceeds threshold | `gateway/main.py` (`@cold_chain_bb_bot` HTTP 200) & RuleChain REST | Verified (Live Bot + Demo `06:48, 07:06–07:07`) | 0.5 |
+| **T14** | OTA firmware updates for devices | `YoloUNO_PlatformIO/include/ota_updater.h` (`v1.3.0 -> v1.3.1`, `129 s`) | Verified (Live Flash + Demo `06:50–07:07`) | 2.0 |
+| **T15** | IoT Gateway on CoreIOT synchronized with local Gateway | `gateway/main.py` (`v1/gateway/telemetry`, `attributes`, bidirectional `rpc`) | Verified (Cloud Sync + Demo `06:00–06:41`) | 2.0 |
+| **N06** | Custom-designed dashboard able to detect & record events | `gateway/database.py`, `gateway/web_dashboard.py` (SQLite WAL + CSV Export) | Verified (Hardware + Demo `01:20–01:26, 07:06–07:07`) | +1.0 (Bonus) |
 
 ### Self-Assessment Summary Breakdown (Per Course Rubric)
-- **Self-Assessed Technology Elements:** `14.0 raw pts -> Capped at 8.0 / 8.0 pts (Pending live hardware evidence)`
-- **Self-Assessed Advanced Feature (`N06`):** `1.0 / 1.0 pt (Pending live hardware evidence)`
+- **Self-Assessed Technology Elements:** `14.0 raw pts -> Capped at 8.0 / 8.0 pts`
+- **Self-Assessed Advanced Feature (`N06`):** `1.0 / 1.0 pt`
 - **Report Score (Max 2.0 pts):** `Graded by Course Instructor (Not self-assessed)`
 
 ---
@@ -77,9 +90,9 @@ Traditional cold rooms rely on reactive static thresholds ($T > 8.0^\circ\text{C
 ## 4. 3 Web Interfaces + 1 Cloud Platform & Calculated MQTT Packet Reduction
 
 1. **On-Device Embedded Web Server (`T07` — Port 80 on `NODE_DOOR` SoftAP `192.168.4.1`):** Local Channel-1 view & relay/servo override.
-2. **Data2Model Studio Web App (`T05` — `http://127.0.0.1:5000`):** Live Web-Serial capture (appended chronologically with stratified episode IDs), dry-run evaluation vs. explicit `.h` export.
-3. **Local Edge-Gateway Dashboard & N06 Event Logger (`T10, N06` — `http://127.0.0.1:8000`):** Live telemetry (with offline canvas fallback if CDN unavailable), Sensor Transparency Table, Simulation vs. Hardware banner, Scenario `0..4` controls, RPC controls (allowlisted + boolean-normalized), and SQLite/CSV audit table.
-4. **CoreIOT Cloud Platform (`T11, T12, T13, T15` — `app.coreiot.io`):** Compared with continuous `2 s` telemetry (`15 packets / 30 s`), Gateway adaptive filtering transmits `1 packet / 30 s` during `NORMAL_OPERATION` (**93.3% calculated packet reduction**), switching automatically back to `2 s` real-time streaming during anomalies or cargo loading.
+2. **Data2Model Studio Web App (`T05` — `http://127.0.0.1:5000`):** Live Web-Serial [8] capture (appended chronologically with stratified episode IDs), dry-run evaluation vs. explicit `.h` export.
+3. **Local Edge-Gateway Dashboard & N06 Event Logger (`T10, N06` — `http://localhost:8000`):** Live telemetry (with offline canvas fallback if CDN unavailable), Sensor Transparency Table, Simulation vs. Hardware banner, Scenario `0..4` controls, RPC controls (allowlisted + boolean-normalized), and SQLite/CSV audit table.
+4. **CoreIOT Cloud Platform (`T11, T12, T13, T15` — `app.coreiot.io`) [9], [10]:** Compared with continuous `2 s` telemetry (`15 packets / 30 s`), Gateway adaptive filtering transmits `1 packet / 30 s` during `NORMAL_OPERATION` (**93.3% calculated packet reduction**), switching automatically back to `2 s` real-time streaming during anomalies or cargo loading, paired with multi-user Telegram alerts [10].
 
 ---
 
@@ -110,14 +123,20 @@ python -m venv .venv
 #     - OR Real cold-box / insulated cooler (raw DHT20 physical temp, Offset = 0.00°C):
 & "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -d YoloUNO_PlatformIO -e node_chamber_real_cooler -t upload
 
-# 4b. Flash Yolo:Bit S3 (NODE_COMPRESSOR) & YoloUNO #2 (NODE_DOOR)
+# 4b. Flash Yolo:Bit S3 (NODE_COMPRESSOR) & YoloUNO #2 (NODE_DOOR) — replace COMx with your PC's port
 .\.venv\Scripts\python YoloUNO_PlatformIO\tools\flash_yolobit_s3_com.py COM10
 & "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -d YoloUNO_PlatformIO -e node_door -t upload -t monitor
 
-# 5. Live Gateway, Simulation Mode & Real Hardware Measurement Logger (Chapter 4)
+# 5. Launch Data2Model Studio (T05 — close Gateway first so COM port is free; open http://127.0.0.1:5000)
+.\.venv\Scripts\python ai\data2model_studio\app.py
+
+# 6. Live Gateway, Simulation Mode & Real Hardware Measurement Logger (replace COM14 with your COM port, e.g. COM14 / COM16)
 .\.venv\Scripts\python gateway\main.py --simulate
-.\.venv\Scripts\python gateway\main.py --port COM3
-.\.venv\Scripts\python gateway\main.py --port COM3 --measure-hardware 50
+.\.venv\Scripts\python gateway\main.py --port COM14
+.\.venv\Scripts\python gateway\main.py --port COM14 --measure-hardware 50
+
+# 7. Trigger Remote CoreIOT OTA Upgrade v1.3.0 -> v1.3.1 (T14, while Live Gateway is running)
+Invoke-RestMethod -Uri 'http://127.0.0.1:8000/api/rpc' -Method POST -ContentType 'application/json' -Body '{"method":"triggerOTA","params":1}'
 ```
 
 ---
@@ -130,4 +149,7 @@ python -m venv .venv
 [4] E. J. Njor, J. Madsen, and X. Fafoutis, "A Primer for TinyML Predictive Maintenance: Input and Model Optimisation," in *Proc. 18th IFIP Int. Conf. Artificial Intelligence Applications and Innovations (AIAI)*, pp. 67–78, 2022.  
 [5] R. de la Fuente, L. Radrigan, and A. S. Morales, "Enhancing Predictive Maintenance in Mining Mobile Machinery through a TinyML-enabled Hierarchical Inference Network," *arXiv preprint arXiv:2411.07168*, Nov. 2024.  
 [6] A. Lorenc, M. Kuźnar, J. Pobędza, A. Gawlik, and A. Guzowski, "Method for Automatic Detection of the Technical State of Insulated Coolboxes in the Cold Chain Based on IoT Sensor Data," *Materials* (MDPI), 2026.  
-[7] Espressif Systems, *ESP-NOW User Guide (ESP-IDF Documentation)* and *ESP32-S3 Technical Reference Manual*, Shanghai, China: Espressif Systems.
+[7] Espressif Systems, *ESP-NOW User Guide (ESP-IDF Documentation)* and *ESP32-S3 Technical Reference Manual*, Shanghai, China: Espressif Systems.  
+[8] W3C Web Incubator Community Group (WICG), *Web Serial API Specification*, Draft Community Group Report. Available: https://wicg.github.io/serial/  
+[9] ThingsBoard Inc. / CoreIOT Platform, *MQTT Gateway API Reference and Rule Engine Documentation*. Available: https://thingsboard.io/docs/reference/gateway-mqtt-api/  
+[10] Telegram Messenger LLP, *Telegram Bot API Documentation*. Available: https://core.telegram.org/bots/api
