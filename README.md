@@ -144,7 +144,7 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:8000/api/rpc' -Method POST -ContentType
 [3] World Health Organization (WHO), *Performance, Quality and Safety (PQS) Equipment Monitoring Specification WHO/PQS/E006/EM01.2: Equipment Monitoring Devices for Equipment Monitoring Systems*, Geneva, Switzerland: WHO, Nov. 2023.  
 [4] E. J. Njor, J. Madsen, and X. Fafoutis, "A Primer for TinyML Predictive Maintenance: Input and Model Optimisation," in *Proc. 18th IFIP Int. Conf. Artificial Intelligence Applications and Innovations (AIAI)*, pp. 67–78, 2022.  
 [5] R. de la Fuente, L. Radrigan, and A. S. Morales, "Enhancing Predictive Maintenance in Mining Mobile Machinery through a TinyML-enabled Hierarchical Inference Network," *arXiv preprint arXiv:2411.07168*, Nov. 2024.  
-[6] A. Lorenc, M. Kuźnar, J. Pobędza, A. Gawlik, and A. Guzowski, "Method for Automatic Detection of the Technical State of Insulated Coolboxes in the Cold Chain Based on IoT Sensor Data," *Materials* (MDPI), 2026.  
+[6] A. Lorenc, M. Kuźnar, J. Pobędza, A. Gawlik, and A. Guzowski, "Method for Automatic Detection of the Technical State of Insulated Coolboxes in the Cold Chain Based on IoT Sensor Data," *Materials*, vol. 19, no. 20, Art. no. 4306, Oct. 2026, doi: 10.3390/ma19204306.  
 [7] Espressif Systems, *ESP-NOW User Guide (ESP-IDF Documentation)* and *ESP32-S3 Technical Reference Manual*, Shanghai, China: Espressif Systems.  
 [8] W3C Web Incubator Community Group (WICG), *Web Serial API Specification*, Draft Community Group Report. Available: https://wicg.github.io/serial/  
 [9] ThingsBoard Inc. / CoreIOT Platform, *MQTT Gateway API Reference and Rule Engine Documentation*. Available: https://thingsboard.io/docs/reference/gateway-mqtt-api/  
